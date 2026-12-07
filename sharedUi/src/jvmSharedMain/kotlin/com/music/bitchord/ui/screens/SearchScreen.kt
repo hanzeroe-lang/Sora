@@ -209,7 +209,8 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons
+    val suggesting = (suggestions.isNotEmpty() || typeaheadResults.isNotEmpty()) &&
+        !searchingLibrary && !searchingAddons
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
@@ -258,8 +259,10 @@ fun SearchScreen(
                     }
                 }
             }
-            // Sort tabs stay at top while scrolling results.
-            if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+            // Sort tabs sit right under the search bar (same page gutters, so
+            // the same width) and stay pinned there before, during and after
+            // searching.
+            if (!searchingLibrary && !searchingAddons) {
                 stickyHeader(key = "search:filters") {
                     Box(
                         Modifier
@@ -272,7 +275,7 @@ fun SearchScreen(
                             options = filters.map { it.label },
                             selectedIndex = filters.indexOf(filter).coerceAtLeast(0),
                             onSelect = { onFilterChange(filters[it]) },
-                            modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 6.dp),
+                            modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 1.dp, bottom = 4.dp),
                         )
                     }
                 }
@@ -308,35 +311,36 @@ fun SearchScreen(
                     onBlockedSongClick = onBlockedSongClick,
                 )
                 suggesting -> {
-                    if (showField) {
-                        searchSuggestions(
-                            suggestions = suggestions,
-                            // Picking one is done typing, so the keyboard comes down
-                            // with it and the results get the whole screen.
-                            onClick = { term ->
-                                onSuggestionClick(term)
-                                focusManager.clearFocus()
-                            },
-                            onFill = onQueryChange,
+                    // Shown with either field: the page's own, or (on the phone)
+                    // the frosted top bar's — the suggestions belong under it.
+                    searchSuggestions(
+                        suggestions = suggestions,
+                        // Picking one is done typing, so the keyboard comes down
+                        // with it and the results get the whole screen.
+                        onClick = { term ->
+                            onSuggestionClick(term)
+                            focusManager.clearFocus()
+                        },
+                        onFill = onQueryChange,
+                    )
+                    if (showTypeahead) {
+                        searchTypeaheadDropdown(
+                            typeaheadResults = typeaheadResults,
+                            onSongClick = { song -> onTopResultPlay(song) },
+                            onSongLongPress = onTypeaheadLongPress,
+                            onSongSwipe = onSongSwipe,
+                            onBrowseClick = { item -> onBrowseClick(item) },
+                            currentSong = currentSong,
+                            isPlaying = isPlaying,
                         )
-                        if (showTypeahead) {
-                            searchTypeaheadDropdown(
-                                typeaheadResults = typeaheadResults,
-                                onSongClick = { song -> onTopResultPlay(song) },
-                                onSongLongPress = onTypeaheadLongPress,
-                                onSongSwipe = onSongSwipe,
-                                onBrowseClick = { item -> onBrowseClick(item) },
-                                currentSong = currentSong,
-                                isPlaying = isPlaying,
-                            )
-                        }
                     }
-                    // When the bottom search bar owns input, suggestions are shown
-                    // in the bottom panel above the keyboard instead.
                 }
                 results == null -> {
-                    val showBrowseCards = query.isBlank() && !effectiveFieldFocused
-                    val showRecent = query.isBlank() && effectiveFieldFocused
+                    val showBrowseCards = query.isBlank() && !effectiveFieldFocused && history.isEmpty()
+                    // Recent searches own the blank page, focused or not: the
+                    // phone's field lives in the top bar, so focus is the
+                    // exception, not the rule.
+                    val showRecent = query.isBlank()
                     if (showRecent) {
                         if (history.isNotEmpty()) {
                             recentSearches(

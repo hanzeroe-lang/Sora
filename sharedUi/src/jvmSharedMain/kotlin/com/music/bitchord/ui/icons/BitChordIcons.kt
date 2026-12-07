@@ -499,7 +499,10 @@ object BitChordIcons {
 
     val StarFilled: ImageVector by lazy { star("bc_star_filled", filled = true) }
 
-    /** The iOS 18 button style wants the same star with fully pointed tips. */
+    /**
+     * The iOS 18 button style's star: sharp-looking tips softened by just a
+     * touch — a thinner stroke, so the round join rounds them only slightly.
+     */
     val StarPointy: ImageVector by lazy { star("bc_star_pointy", filled = false, pointy = true) }
 
     val StarFilledPointy: ImageVector by lazy { star("bc_star_filled_pointy", filled = true, pointy = true) }
@@ -512,9 +515,11 @@ object BitChordIcons {
         ).apply {
             path(
                 stroke = stroke,
-                strokeLineWidth = STROKE,
-                strokeLineCap = if (pointy) StrokeCap.Butt else StrokeCap.Round,
-                strokeLineJoin = if (pointy) StrokeJoin.Miter else StrokeJoin.Round,
+                // Pointy keeps the round join, but at a thinner stroke its
+                // radius shrinks — sharp tips with just a hint of rounding.
+                strokeLineWidth = if (pointy) STROKE * 0.55f else STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
                 fill = if (filled) stroke else null,
             ) {
                 // Outer radius 9, inner 0.44 of it, centred on its own bounds
