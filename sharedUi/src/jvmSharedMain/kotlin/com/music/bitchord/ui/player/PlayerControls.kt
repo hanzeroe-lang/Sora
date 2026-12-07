@@ -1035,11 +1035,18 @@ private fun sliderInk(): SliderInk? =
  * change left to make. The filled star carries the state as a shape too —
  * see [BitChordIcons.StarFilled].
  */
-/** The like glyph: always a star, filled when liked. */
+/** The like glyph: a star, fully pointed in the iOS 18 button style. */
 @Composable
 @ReadOnlyComposable
-internal fun playerLikeGlyph(liked: Boolean): ImageVector =
-    if (liked) BitChordIcons.StarFilled else BitChordIcons.Star
+internal fun playerLikeGlyph(liked: Boolean): ImageVector {
+    val pointy = LocalIosStylePlayerGlyphs.current
+    return when {
+        liked && pointy -> BitChordIcons.StarFilledPointy
+        liked -> BitChordIcons.StarFilled
+        pointy -> BitChordIcons.StarPointy
+        else -> BitChordIcons.Star
+    }
+}
 
 /** The more glyph: vertical dots with the iOS style on, horizontal otherwise. */
 @Composable
@@ -1098,11 +1105,11 @@ internal fun CircleGlyph(
         contentAlignment = Alignment.Center,
     ) {
         // iOS 18's action buttons carry their own grey disc at rest, rather
-        // than only flashing one on press. 36 dp inside the 44 dp touch box.
+        // than only flashing one on press. 32 dp inside the 44 dp touch box.
         if (iosStyle) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF8E8E93).copy(alpha = 0.42f)),
             )

@@ -108,6 +108,11 @@ fun ExploreScreen(
                         // Moods and genres read as one grid; the server's
                         // grouping only decides the order.
                         val rows = state.data.flatMap(MoodGenreSection::items)
+                            // Music-video and Shorts shelves are gone from the app.
+                            .filterNot {
+                                it.title.contains("music video", ignoreCase = true) ||
+                                    it.title.contains("shorts", ignoreCase = true)
+                            }
                             .distinctBy { it.browseId to it.params }
                             .chunked(columns)
                         items(rows, key = { row -> row.first().let { "${it.browseId}|${it.params}" } }) { row ->

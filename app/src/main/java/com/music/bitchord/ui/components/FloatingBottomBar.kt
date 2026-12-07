@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.theme.AccentRed
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.components.shapes.ContinuousRoundedRectangle
@@ -354,7 +355,7 @@ fun FloatingBottomBar(
             ) {
                 val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
                 val neutralTint = if (isLight) Color.Black else Color.White
-                val adaptiveSelected = if (useGlass) Color(0xFF007AFF) else null
+                val adaptiveSelected = if (useGlass) AccentRed else null
                 val adaptiveUnselected = if (useGlass) neutralTint.copy(alpha = 0.65f) else null
                 pillTabs.forEachIndexed { index, tab ->
                     BottomBarItem(
@@ -384,7 +385,7 @@ fun FloatingBottomBar(
             val neutralTint = if (isLight) Color.Black else Color.White
             val tint by animateColorAsState(
                 targetValue = when {
-                    selected && useGlass -> Color(0xFF007AFF)
+                    selected && useGlass -> AccentRed
                     selected -> MaterialTheme.colorScheme.primary
                     useGlass -> neutralTint.copy(alpha = 0.65f)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant

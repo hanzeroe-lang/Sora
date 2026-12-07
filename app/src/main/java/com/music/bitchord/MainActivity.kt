@@ -877,10 +877,12 @@ private fun BitChordApp(
     // Every other surface follows the theme; Replay's page and stories remain
     // dark artwork either way. So is the welcome, drawn over all of it.
     val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
+    val coverSetupComplete by AppSettings.coverSetupComplete.collectAsStateWithLifecycle()
+    val welcomeNeeded = !onboardingComplete || !coverSetupComplete
     // Held through the slide away as well, so the glyphs don't turn dark over
     // the mesh while it is still on its way off the screen.
-    val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
-    onboardingShown.targetState = !onboardingComplete
+    val onboardingShown = remember { MutableTransitionState(welcomeNeeded) }
+    onboardingShown.targetState = welcomeNeeded
     val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
 
     // ---- Navigation ----
@@ -926,7 +928,8 @@ private fun BitChordApp(
         if (loaded != null && (hideHomeVideos || hideRecents)) {
             var shelves = loaded.data
             if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
-            if (hideHomeVideos) shelves = shelves.withoutVideos()
+            // Music videos are gone from the app; strip their shelves unconditionally.
+            shelves = shelves.withoutVideos()
             UiState.Success(shelves)
         } else {
             homeState
@@ -1423,7 +1426,7 @@ private fun BitChordApp(
     // a fold. Keyed on the labels so a locale change still rebuilds it.
     val homeLabel = stringResource(R.string.home)
     val playLabel = stringResource(R.string.play)
-    val newReleasesLabel = "New"
+    val newReleasesLabel = stringResource(R.string.tab_discover)
     val libraryLabel = stringResource(R.string.library)
     val radioLabel = stringResource(R.string.radio)
     val searchLabel = stringResource(R.string.search)
@@ -3657,58 +3660,8 @@ private fun BitChordApp(
                                     }
                                 },
                             )
-                            TAB_EXPLORE -> {
-                                val newReleaseState = when (val s = visibleHomeState) {
-                                    is UiState.Success -> {
-                                        val filtered = s.data.filter { shelf ->
-                                            val t = shelf.title
-                                            t.contains("new release", ignoreCase = true) ||
-                                                t.contains("new album", ignoreCase = true) ||
-                                                t.contains("new single", ignoreCase = true) ||
-                                                t.contains("new music", ignoreCase = true)
-                                        }
-                                        UiState.Success(if (filtered.isNotEmpty()) filtered else s.data)
-                                    }
-                                    else -> s
-                                }
-                                HomeScreen(
-                                    state = newReleaseState,
-                                    listState = exploreListState,
-                                    currentSong = player.song,
-                                    isPlaying = player.isPlaying,
-                                    title = "New",
-                                    signedIn = signedIn,
-                                    onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                                    onItemClick = { item, shelfTitle ->
-                                        val song = shelfSong(item)
-                                        val browseId = item.browseId
-                                        when {
-                                            song != null -> playRadio(song, QueueSource(shelfTitle, PlaybackSourceType.HOME))
-                                            browseId != null -> viewModel.openDetail(
-                                                browseId = browseId,
-                                                title = item.title,
-                                                subtitle = item.subtitle,
-                                                thumbnailUrl = item.thumbnailUrl,
-                                            )
-                                        }
-                                    },
-                                    onItemLongPress = onShelfLongPress,
-                                    onRetry = viewModel::loadHome,
-                                    refreshing = MainViewModel.Feed.HOME in refreshing,
-                                    onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
-                                    pullState = explorePull,
-                                    contentPadding = listPadding,
-                                    onLoadMore = viewModel::loadMoreHome,
-                                    loadingMore = homeLoadingMore,
-                                    recentlyPlayedLoading = false,
-                                    topPicks = emptyList(),
-                                    topPicksLoading = false,
-                                    listenerName = account?.name,
-                                    artworkMotion = artworkMotion,
-                                    replayYear = null,
-                                )
-                            }
-                            TAB_SEARCH -> selectedMoodGenre?.let { category ->
+                            // Discover has its own tab again; Search is search only.
+                            TAB_EXPLORE -> selectedMoodGenre?.let { category ->
                                 MoodGenrePlaylistsScreen(
                                     title = category.title,
                                     state = moodGenreShelves,
@@ -3737,7 +3690,17 @@ private fun BitChordApp(
                                     onRetry = { viewModel.openMoodGenre(category) },
                                     contentPadding = listPadding,
                                 )
-                            } ?: SearchScreen(
+                            } ?: ExploreScreen(
+                                state = exploreState,
+                                listState = exploreListState,
+                                onCategoryClick = viewModel::openMoodGenre,
+                                onRetry = viewModel::loadExplore,
+                                refreshing = MainViewModel.Feed.EXPLORE in refreshing,
+                                onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
+                                pullState = explorePull,
+                                contentPadding = listPadding,
+                            )
+                            TAB_SEARCH -> SearchScreen(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
@@ -3869,12 +3832,8 @@ private fun BitChordApp(
                                 // gap below it: the field is in the bar (see the bar's
                                 // accessory), so what comes next is the field's own
                                 // suggestions and filters, and a gap reads as a break.
-                                // Search has no top bar here — its Discover title
-                                // owns the top — so clear only the status bar.
-                                topPadding = if (route == null && detail == null &&
-                                    selectedMoodGenre == null && selectedTab == TAB_SEARCH
-                                ) topBarHeight() - TopBarContentHeight + 12.dp
-                                else topBarHeight() + 20.dp,
+                                // Search's field is back in the top bar.
+                                topPadding = topBarHeight() + 20.dp,
                                 // The settings page's own two-state selector, so the
                                 // app has one look for "pick one of these".
                                 sourceSwitcher = {
@@ -3904,8 +3863,8 @@ private fun BitChordApp(
                                 },
                                 onAddonHistoryRemove = viewModel::removeAddonSearch,
                                 onAddonHistoryClear = viewModel::clearAddonSearchHistory,
-                                moodSections = (exploreState as? UiState.Success)?.data.orEmpty(),
-                                onMoodClick = viewModel::openMoodGenre,
+                                moodSections = emptyList(),
+                                onMoodClick = {},
                                 // The same queue opening the Local Music folder and
                                 // tapping the row there would give.
                                 onLibrarySongClick = { songs, index ->
@@ -4136,16 +4095,22 @@ private fun BitChordApp(
                         route != null || detail != null || selectedMoodGenre != null -> goBack
                         else -> null
                     },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        // Search's Discover title is the header — the whole
-                        // top bar is hidden so nothing sits in front of it.
-                        .then(
-                            if (route == null && detail == null && selectedMoodGenre == null &&
-                                selectedTab == TAB_SEARCH
-                            ) Modifier.graphicsLayer { alpha = 0f } else Modifier,
-                        ),
-                    accessory = null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    // Search lives at the top again: the field sits in the
+                    // frosted bar instead of floating above the nav bar.
+                    accessory = if (
+                        route == null && detail == null && selectedMoodGenre == null &&
+                        selectedTab == TAB_SEARCH
+                    ) {
+                        {
+                            SearchField(
+                                query = query,
+                                onQueryChange = viewModel::onQueryChange,
+                                onSubmit = viewModel::submitSearch,
+                                onFocusChanged = { searchFieldFocused = it },
+                            )
+                        }
+                    } else null,
                     actions = {
                         // This is intentionally scoped to Listen together: the
                         // round-trip time is meaningful while coordinating a
@@ -4456,7 +4421,7 @@ private fun BitChordApp(
                 val onActiveTabTap: () -> Unit = fun() {
                     if (route != null || detail != null || selectedMoodGenre != null) return
                     if (selectedTab == TAB_SEARCH) {
-                        searchBarActive = true
+                        searchFieldFocus.requestFocus()
                         return
                     }
                     haptics.play(Haptic.Select)
@@ -4469,7 +4434,6 @@ private fun BitChordApp(
                 val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
                 val onSearchTab = selectedTab == TAB_SEARCH && route == null &&
                     detail == null && selectedMoodGenre == null
-                val showBottomSearchBar = searchBarActive && onSearchTab
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -4506,24 +4470,7 @@ private fun BitChordApp(
                         )
                         Spacer(Modifier.height(6.dp))
                     }
-                    if (onSearchTab) {
-                        val focusManager = LocalFocusManager.current
-                        SearchBarStack(
-                            expanded = showBottomSearchBar,
-                            query = query,
-                            suggestions = searchSuggestions,
-                            onQueryChange = viewModel::onQueryChange,
-                            onSubmit = viewModel::submitSearch,
-                            onClose = { searchBarActive = false },
-                            onOpen = { searchBarActive = true },
-                            onSuggestionClick = { term ->
-                                viewModel.searchFor(term)
-                                focusManager.clearFocus()
-                            },
-                            focusRequester = searchFieldFocus,
-                            hazeState = hazeState,
-                        )
-                    }
+                    // The glass search bar is gone: search now lives in the top bar.
                     NavBarSwitch(
                         glassActive = glassActive,
                         navBarMelt = navBarMelt,
@@ -5746,7 +5693,13 @@ private fun BitChordApp(
                 },
                 onNameChosen = ListenTogether::setNickname,
                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                onFinish = AppSettings::setOnboardingComplete,
+                onCoverChoice = AppSettings::setCoverSetup,
+                onFinish = {
+                    AppSettings.setOnboardingComplete()
+                    AppSettings.setCoverSetup(AppSettings.animatedCanvas.value)
+                },
+                startAtCover = onboardingComplete && !coverSetupComplete,
+                skipIntro = onboardingComplete,
             )
         }
 

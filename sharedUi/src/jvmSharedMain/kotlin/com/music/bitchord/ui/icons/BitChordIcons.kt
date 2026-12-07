@@ -499,7 +499,12 @@ object BitChordIcons {
 
     val StarFilled: ImageVector by lazy { star("bc_star_filled", filled = true) }
 
-    private fun star(name: String, filled: Boolean): ImageVector =
+    /** The iOS 18 button style wants the same star with fully pointed tips. */
+    val StarPointy: ImageVector by lazy { star("bc_star_pointy", filled = false, pointy = true) }
+
+    val StarFilledPointy: ImageVector by lazy { star("bc_star_filled_pointy", filled = true, pointy = true) }
+
+    private fun star(name: String, filled: Boolean, pointy: Boolean = false): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp, defaultHeight = 24.dp,
@@ -508,8 +513,8 @@ object BitChordIcons {
             path(
                 stroke = stroke,
                 strokeLineWidth = STROKE,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
+                strokeLineCap = if (pointy) StrokeCap.Butt else StrokeCap.Round,
+                strokeLineJoin = if (pointy) StrokeJoin.Miter else StrokeJoin.Round,
                 fill = if (filled) stroke else null,
             ) {
                 // Outer radius 9, inner 0.44 of it, centred on its own bounds

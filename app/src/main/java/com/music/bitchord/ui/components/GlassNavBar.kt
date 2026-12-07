@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.theme.AccentRed
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
@@ -128,7 +129,7 @@ fun GlassNavBar(
     val pureWhiteGlyphs by AppSettings.pureWhitePlayerGlyphs.collectAsStateWithLifecycle()
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val neutralColor = if (pureWhiteGlyphs || !isLight) Color.White else Color.Black
-    val selectedColor = Color(0xFF007AFF)
+    val selectedColor = AccentRed
     val unselectedColor = if (isLight) Color(0xFF6C6C70) else Color(0xFF8E8E93)
     // The docked mini player's glyphs follow the pure-white choice too; the
     // navigation tabs themselves keep their theme colours.

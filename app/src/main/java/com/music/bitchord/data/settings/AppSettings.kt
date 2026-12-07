@@ -494,6 +494,9 @@ object AppSettings {
      */
     val onboardingComplete = MutableStateFlow(false)
 
+    /** The first-launch choice between always-full artwork and animated full screen. */
+    val coverSetupComplete = MutableStateFlow(false)
+
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(true)
 
@@ -643,7 +646,8 @@ object AppSettings {
     val effectivePrioritizeSpotifyCanvas = MutableStateFlow(false)
 
     private fun updateEffectiveSpotifyCanvasSettings() {
-        effectiveSpotifyCanvasAutoHide.value = spotifyCanvasAutoHide.value && !disableSpotifyCanvas.value
+        // Animated covers never take the controls away: no auto-hide mode.
+        effectiveSpotifyCanvasAutoHide.value = false
         effectivePrioritizeSpotifyCanvas.value = prioritizeSpotifyCanvas.value && !disableSpotifyCanvas.value
     }
 
@@ -1153,6 +1157,7 @@ object AppSettings {
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        coverSetupComplete.value = prefs.getBoolean(KEY_COVER_SETUP_COMPLETE, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, true)
         performanceRefreshRate.value = normalizePerformanceRefreshRate(
             prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
@@ -1688,6 +1693,21 @@ object AppSettings {
     fun setOnboardingComplete() {
         onboardingComplete.value = true
         prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
+    }
+
+    /** Saves the first-launch cover choice. Animated full screen uses the legacy mesh. */
+    fun setCoverSetup(animatedFullScreen: Boolean) {
+        fullBleedArtwork.value = true
+        animatedCanvas.value = animatedFullScreen
+        val theme = if (animatedFullScreen) PlayerTheme.LEGACY else PlayerTheme.DEFAULT
+        playerTheme.value = theme
+        coverSetupComplete.value = true
+        prefs.edit()
+            .putBoolean(KEY_COVER_SETUP_COMPLETE, true)
+            .putBoolean(KEY_FULL_BLEED_ARTWORK, true)
+            .putBoolean(KEY_ANIMATED_CANVAS, animatedFullScreen)
+            .putString(KEY_PLAYER_THEME, theme.name)
+            .apply()
     }
 
     fun setStopOnTaskRemoved(value: Boolean) {
@@ -2535,6 +2555,7 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        KEY_COVER_SETUP_COMPLETE,
     )
 
     /**
@@ -2617,6 +2638,7 @@ object AppSettings {
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
+    private const val KEY_COVER_SETUP_COMPLETE = "cover_setup_complete"
     private const val KEY_HIGH_PERFORMANCE_MODE = "high_performance_mode"
     private const val KEY_PERFORMANCE_REFRESH_RATE = "performance_refresh_rate"
     private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"

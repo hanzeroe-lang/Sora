@@ -2731,7 +2731,9 @@ fun NowPlayingScreen(
                 // Default: the artwork's own mesh under the main player, with the
                 // blurred cover fading in over it for the lyrics and queue, which
                 // have no sleeve for a mesh to carry on from.
-                val legacyMeshBackdrop = !tabletArtworkBackdrop && !spotifyCanvasPresentation &&
+                // The legacy mesh stays behind an animated cover too: the
+                // "animated full screen" setup choice depends on it.
+                val legacyMeshBackdrop = !tabletArtworkBackdrop &&
                     (playerTheme == PlayerTheme.LEGACY || !fullBleedArtwork)
                 val artworkMeshBackdrop = !tabletArtworkBackdrop && playerTheme == PlayerTheme.DEFAULT
                 val fullArtworkBackdropAlpha by animateFloatAsState(
@@ -3109,9 +3111,10 @@ fun NowPlayingScreen(
                         // Observe unclaimed taps across the whole Canvas. Buttons and
                         // the compact metadata row consume their own taps first; empty
                         // video above or below them toggles the lower deck either way.
+                        // Animated covers keep their controls: no tap-to-hide mode.
                         .toggleSpotifyCanvasControlsOnTap(
-                            enabled = spotifyCanvasPresentation && !mixing,
-                            onToggle = { spotifyCanvasControlsOpen = !spotifyCanvasControlsOpen },
+                            enabled = false,
+                            onToggle = { spotifyCanvasControlsOpen = true },
                         )
                         .then(skipSwipeGesture),
                     horizontalAlignment = Alignment.CenterHorizontally,

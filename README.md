@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hanzeroe-lang/Sora/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hanzeroe-lang/Sora?label=release&color=007AFF"></a>
+  <a href="https://github.com/hanzeroe-lang/Sora/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/hanzeroe-lang/Sora?label=release&color=FA243C"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android-3DDC84">
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-lightgrey">
   <img alt="Built with" src="https://img.shields.io/badge/built%20with-Kotlin%20%2B%20Compose-7856FF">

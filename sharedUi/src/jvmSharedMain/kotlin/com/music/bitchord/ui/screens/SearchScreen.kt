@@ -237,14 +237,6 @@ fun SearchScreen(
                 .padding(top = topPadding),
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
-            item(key = "search:title") {
-                Text(
-                    text = "Discover",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 12.dp, bottom = 14.dp),
-                )
-            }
             if (showField) {
                 stickyHeader(key = "search:field") {
                     Box(Modifier.fillMaxWidth()) {
@@ -274,10 +266,12 @@ fun SearchScreen(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.background)
                     ) {
+                        // Music videos are gone: no Videos tab in search.
+                        val filters = SearchFilter.entries.filter { it != SearchFilter.VIDEOS }
                         PillSegmentedControl(
-                            options = SearchFilter.entries.map { it.label },
-                            selectedIndex = filter.ordinal,
-                            onSelect = { onFilterChange(SearchFilter.entries[it]) },
+                            options = filters.map { it.label },
+                            selectedIndex = filters.indexOf(filter).coerceAtLeast(0),
+                            onSelect = { onFilterChange(filters[it]) },
                             modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 6.dp),
                         )
                     }

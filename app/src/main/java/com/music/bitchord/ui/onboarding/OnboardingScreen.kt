@@ -100,14 +100,20 @@ fun OnboardingScreen(
     onNameChosen: (String) -> Unit,
     /** Opens the Google sign-in. The caller finishes onboarding once it lands. */
     onSignIn: () -> Unit,
+    /** True = animated full screen (legacy mesh), false = always-full artwork. */
+    onCoverChoice: (Boolean) -> Unit,
     onFinish: () -> Unit,
+    /** Existing installs only need the new cover choice, not the introduction. */
+    startAtCover: Boolean = false,
+    skipIntro: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var page by rememberSaveable { mutableIntStateOf(PAGE_NAME) }
+    var page by rememberSaveable { mutableIntStateOf(if (startAtCover) PAGE_COVER else PAGE_NAME) }
     var name by rememberSaveable { mutableStateOf(initialName) }
     val focusManager = LocalFocusManager.current
 
     BackHandler(enabled = page == PAGE_CONNECT) { page = PAGE_NAME }
+    BackHandler(enabled = skipIntro && page == PAGE_NAME) { page = PAGE_COVER }
     // "Sign in with Google" goes through the app's own sign-in WebView, raised
     // over this page; the account landing is what ends the welcome.
     LaunchedEffect(signedIn, page) {
@@ -116,7 +122,7 @@ fun OnboardingScreen(
 
     // The mesh never settles on one palette: each crossfade is as long as the
     // hold, so one runs straight into the next.
-    val palette = cyclingMeshPalette(if (page == PAGE_NAME) WelcomeMeshPalettes else ConnectPalettes)
+    val palette = cyclingMeshPalette(if (page == PAGE_CONNECT) ConnectPalettes else WelcomeMeshPalettes)
 
     Box(
         modifier
@@ -166,6 +172,12 @@ fun OnboardingScreen(
         ) { shown ->
             OnboardingPage {
                 when (shown) {
+                    PAGE_COVER -> CoverPage(
+                        onChosen = { animated ->
+                            onCoverChoice(animated)
+                            if (skipIntro) onFinish() else page = PAGE_NAME
+                        },
+                    )
                     PAGE_NAME -> NamePage(
                         name = name,
                         onNameChange = { name = it.take(NAME_LIMIT) },
@@ -200,6 +212,36 @@ private fun OnboardingPage(content: @Composable ColumnScope.() -> Unit) {
             content = content,
         )
     }
+}
+
+/** First-launch choice: always-full artwork, or animated full screen on the legacy mesh. */
+@Composable
+private fun ColumnScope.CoverPage(onChosen: (Boolean) -> Unit) {
+    Spacer(Modifier.height(56.dp))
+    Title(stringResource(R.string.setup_cover_title))
+    Spacer(Modifier.height(14.dp))
+    Text(
+        text = stringResource(R.string.setup_cover_body),
+        style = MaterialTheme.typography.bodyLarge,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        color = Color.White.copy(alpha = 0.72f),
+    )
+
+    Spacer(Modifier.weight(1f))
+
+    PillButton(
+        label = stringResource(R.string.setup_cover_full),
+        onClick = { onChosen(false) },
+        primary = true,
+    )
+    Spacer(Modifier.height(12.dp))
+    PillButton(
+        label = stringResource(R.string.setup_cover_animated),
+        onClick = { onChosen(true) },
+        primary = false,
+    )
+    Spacer(Modifier.height(16.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -433,8 +475,9 @@ private fun BackButton(onClick: () -> Unit) {
     }
 }
 
-private const val PAGE_NAME = 0
-private const val PAGE_CONNECT = 1
+private const val PAGE_COVER = 0
+private const val PAGE_NAME = 1
+private const val PAGE_CONNECT = 2
 
 /** Long enough for a full name; the party server keeps the first 80. */
 private const val NAME_LIMIT = 40
