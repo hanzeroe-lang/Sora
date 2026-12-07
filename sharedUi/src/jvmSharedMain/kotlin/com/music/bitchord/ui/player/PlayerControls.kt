@@ -44,7 +44,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1036,18 +1035,15 @@ private fun sliderInk(): SliderInk? =
  * change left to make. The filled star carries the state as a shape too —
  * see [BitChordIcons.StarFilled].
  */
-/**
- * The like glyph: a star, filled when liked. In the iOS 18 style the star
- * itself never fills — the liked state is the disc lightening behind it
- * (see [CircleGlyph]), so the outline pointy star serves both states.
- */
+/** The like glyph: a star, fully pointed in the iOS 18 button style. */
 @Composable
 @ReadOnlyComposable
 internal fun playerLikeGlyph(liked: Boolean): ImageVector {
-    val iosStyle = LocalIosStylePlayerGlyphs.current
+    val pointy = LocalIosStylePlayerGlyphs.current
     return when {
-        iosStyle -> BitChordIcons.StarPointy
+        liked && pointy -> BitChordIcons.StarFilledPointy
         liked -> BitChordIcons.StarFilled
+        pointy -> BitChordIcons.StarPointy
         else -> BitChordIcons.Star
     }
 }
@@ -1069,23 +1065,6 @@ internal fun CircleGlyph(
 ) {
     val iosStyle = LocalIosStylePlayerGlyphs.current
     val glyphSize = if (iosStyle) 20.dp else 26.dp
-    // iOS style, liked: the colours invert — the disc goes light white and
-    // the (still outlined) star goes dark on it, instead of the star filling.
-    val iosLiked = iosStyle && active
-    val discColor by animateColorAsState(
-        targetValue = if (iosLiked) {
-            Color.White.copy(alpha = 0.92f)
-        } else {
-            Color(0xFF8E8E93).copy(alpha = 0.42f)
-        },
-        animationSpec = tween(durationMillis = 200),
-        label = "iosDiscColor",
-    )
-    val glyphTint by animateColorAsState(
-        targetValue = if (iosLiked) Color.Black else Color.White,
-        animationSpec = tween(durationMillis = 200),
-        label = "circleGlyphTint",
-    )
     val haptics = rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1125,15 +1104,14 @@ internal fun CircleGlyph(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // iOS 18's action buttons carry their own disc at rest, rather than
-        // only flashing one on press: grey, or light white when liked.
-        // 32 dp inside the 44 dp touch box.
+        // iOS 18's action buttons carry their own grey disc at rest, rather
+        // than only flashing one on press. 32 dp inside the 44 dp touch box.
         if (iosStyle) {
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(discColor),
+                    .background(Color(0xFF8E8E93).copy(alpha = 0.42f)),
             )
         }
         Crossfade(
@@ -1144,7 +1122,7 @@ internal fun CircleGlyph(
             Icon(
                 imageVector = glyph,
                 contentDescription = contentDescription,
-                tint = glyphTint,
+                tint = Color.White,
                 modifier = Modifier
                     .size(glyphSize)
                     .graphicsLayer {

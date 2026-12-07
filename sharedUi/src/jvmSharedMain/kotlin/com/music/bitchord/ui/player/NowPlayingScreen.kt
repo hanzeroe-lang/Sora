@@ -4234,6 +4234,7 @@ fun NowPlayingScreen(
                             ) {
                                 if (signedIn || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
+                                    val iosStyle = LocalIosStylePlayerGlyphs.current
                                     CircleGlyph(
                                         icon = playerLikeGlyph(liked),
                                         contentDescription = stringResource(
@@ -4242,8 +4243,9 @@ fun NowPlayingScreen(
                                         onClick = onToggleLike,
                                         active = liked,
                                         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                                        modifier = if (iosStyle) Modifier.padding(start = 3.dp) else Modifier,
                                     )
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(if (iosStyle) 4.dp else 8.dp))
                                 }
                                 // While the lyrics are up the menu glyph becomes the share
                                 // entry: the same pick mode a long-press on a line opens,

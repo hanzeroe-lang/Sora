@@ -295,7 +295,6 @@ import com.music.bitchord.ui.components.BottomTab
 import com.music.bitchord.ui.components.FLOATING_BAR_MAX_WIDTH
 import com.music.bitchord.ui.components.FloatingBottomBar
 import com.music.bitchord.ui.components.GlassNavBar
-import com.music.bitchord.ui.components.SoraNavBar
 import com.music.bitchord.ui.components.floatingtabbar.rememberFloatingTabBarScrollConnection
 import com.music.bitchord.ui.components.FrostedTopBar
 import com.music.bitchord.ui.components.LastfmLoginAlert
@@ -4447,8 +4446,34 @@ private fun BitChordApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    // The mini player lives inside the new nav bar (SoraNavBar),
-                    // identical on every tab — Search included.
+                    // On other tabs the glass bar owns the player as its
+                    // accessory, so it can fold into the tab row on scroll.
+                    if (!glassActive || onSearchTab) player.song?.let { song ->
+                        SlimMiniPlayer(
+                            song = song,
+                            isPlaying = player.isPlaying,
+                            isLoading = playPauseBusy,
+                            animationsActive = !showNowPlaying,
+                            hazeState = hazeState,
+                            onPlayPause = { togglePlayPause() },
+                            onNext = { controller?.seekToNextMediaItem() },
+                            onPrevious = { controller?.seekToPrevious() },
+                            onExpand = if (reducePlayerMotion) {
+                                { showNowPlaying = true }
+                            } else {
+                                playerSheetMotion::open
+                            },
+                            controlsLocked = controlsLocked,
+                            onBlockedControl = showHostOnlyNotice,
+                            dock = activeDock,
+                            pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                            autoMixArtwork = miniArtwork,
+                            useGlass = glassActive,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    // The glass search bar is gone: search now lives in the top bar.
                     NavBarSwitch(
                         glassActive = glassActive,
                         navBarMelt = navBarMelt,
@@ -4457,7 +4482,7 @@ private fun BitChordApp(
                         onTabSelected = onTabSelected,
                         onActiveTabTap = onActiveTabTap,
                         scrollConnection = navBarScroll,
-                        song = player.song,
+                        song = if (glassActive && !onSearchTab) player.song else null,
                         isPlaying = player.isPlaying,
                         isLoading = playPauseBusy,
                         animationsActive = !showNowPlaying,
@@ -6650,31 +6675,41 @@ private fun NavBarSwitch(
     hazeState: HazeState,
     modifier: Modifier = Modifier,
 ) {
-    // One nav bar everywhere, Search included: the new Sora pill with the
-    // standard mini player docked above it. glassActive now only chooses the
-    // mini player's material; navBarMelt/scrollConnection are legacy inputs.
-    SoraNavBar(
-        tabs = tabs,
-        selectedIndex = selectedIndex,
-        onTabSelected = onTabSelected,
-        onActiveTabTap = onActiveTabTap,
-        song = song,
-        isPlaying = isPlaying,
-        isLoading = isLoading,
-        animationsActive = animationsActive,
-        onPlayPause = onPlayPause,
-        onNext = onNext,
-        onPrevious = onPrevious,
-        onExpand = onExpand,
-        controlsLocked = controlsLocked,
-        onBlockedControl = onBlockedControl,
-        dock = dock,
-        pull = pull,
-        autoMixArtwork = autoMixArtwork,
-        hazeState = hazeState,
-        useGlass = glassActive,
-        modifier = modifier,
-    )
+    if (glassActive) {
+        GlassNavBar(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            onTabSelected = onTabSelected,
+            scrollConnection = scrollConnection,
+            // The song is docked here off Search, so the bar can fold it into
+            // the tab row on scroll; on Search the slim player above owns it.
+            song = song,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            animationsActive = animationsActive,
+            onPlayPause = onPlayPause,
+            onNext = onNext,
+            onPrevious = onPrevious,
+            onExpand = onExpand,
+            controlsLocked = controlsLocked,
+            onBlockedControl = onBlockedControl,
+            dock = dock,
+            pull = pull,
+            modifier = modifier,
+            onActiveTabTap = onActiveTabTap,
+            autoMixArtwork = autoMixArtwork,
+            meltEnabled = navBarMelt,
+        )
+    } else {
+        FloatingBottomBar(
+            tabs = tabs,
+            selectedIndex = selectedIndex,
+            hazeState = hazeState,
+            onTabSelected = onTabSelected,
+            onActiveTabTap = onActiveTabTap,
+            modifier = modifier,
+        )
+    }
 }
 
 @Composable
