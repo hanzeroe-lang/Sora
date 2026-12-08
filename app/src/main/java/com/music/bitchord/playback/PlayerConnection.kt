@@ -802,7 +802,13 @@ fun Song.toMediaItem(): MediaItem {
     // [MediaItem.toSong], so an item waiting in the live queue can carry a URI
     // that has become stale since it was created. Checking only the lookup
     // leaves that path unguarded.
-    val offlineUri = localUri?.takeUnless(Downloads::isMissingLocalFile)
+    // An upload rebuilt from an id alone (a recent search, a restored
+    // queue) has lost its file path — resolve it here, where every path
+    // that plays a song passes, so it plays its file like any local track.
+    val resolvedLocalUri = localUri
+        ?: com.music.bitchord.data.personal.PersonalSongsStore
+            .songById(videoId)?.localUri
+    val offlineUri = resolvedLocalUri?.takeUnless(Downloads::isMissingLocalFile)
         ?: Downloads.verifiedSavedUri(videoId)
     val uriString = offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId

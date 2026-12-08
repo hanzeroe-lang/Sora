@@ -258,7 +258,10 @@ object PersonalSongsStore {
             durationText = record.durationMs.takeIf { it > 0 }?.let { formatDuration(it) },
             artistId = credits.firstOrNull()?.browseId ?: record.artistId,
             artists = credits.map { com.music.bitchord.data.model.ArtistRef(it.name, it.browseId) },
-            albumId = record.albumId,
+            // Uploads from before album linking still open their (local)
+            // album by name, like any song with an album on it.
+            albumId = record.albumId
+                ?: record.albumName?.let { localAlbumPageId(it) },
             albumName = record.albumName,
             isExplicit = if (record.explicit) true else null,
             sourceQuality = record.quality,

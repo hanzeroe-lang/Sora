@@ -3224,13 +3224,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val withMine = (mine + page.songs +
                                 PersonalSongsStore.attachedSongs(browseId))
                                 .distinctBy { it.videoId }
-                            // A short playlist's cover is its first song's
-                            // sleeve — uploads included, ahead of whatever
-                            // placeholder YouTube handed back for it.
-                            if (withMine.size < 4) {
-                                withMine.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
-                                    ?.let { artwork = it.thumbnailUrl }
-                            }
+                            // No full-cover takeover for short playlists:
+                            // the header collages the first four songs itself
+                            // when an upload is among them (see ReleaseHeader).
                             if (withMine.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {

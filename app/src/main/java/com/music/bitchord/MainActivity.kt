@@ -1065,14 +1065,24 @@ private fun BitChordApp(
     val offlinePlaylists by OfflinePlaylists.playlists.collectAsStateWithLifecycle()
     val offlinePlaylistGroups = remember(offlinePlaylists) { offlinePlaylists.map { it.toGroup() } }
     val likeStatusOf: (Song) -> LikeStatus = { song ->
+        // An upload rebuilt from its id alone (recents) has no file path on
+        // the row — resolve it, or its heart reads as a YouTube rating.
         val uri = song.localUri
+            ?: com.music.bitchord.data.personal.PersonalSongsStore
+                .songById(song.videoId)?.localUri
         when {
             uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
             else -> likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+        val resolved = com.music.bitchord.data.personal.PersonalSongsStore
+            .songById(song.videoId) ?: song
+        if (resolved.localUri != null) {
+            OfflinePlaylists.toggleLike(resolved)
+        } else {
+            viewModel.toggleLike(song.videoId)
+        }
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.

@@ -432,9 +432,11 @@ internal fun PlaybackQualityLabel(
         losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
         nerdStats = nerdStats,
         // An upload's chosen quality is what the badge says, full stop.
+        // One with none picked shows no badge at all, rather than the
+        // loading-lossless label waiting on a measurement that never comes.
         presetQuality = song.sourceQuality?.takeIf {
             it in setOf("HIRES", "DOLBY_ATMOS", "LOSSLESS", "HIGH")
-        },
+        } ?: if (song.videoId.startsWith("personal:")) "NONE" else null,
         modifier = modifier,
     )
 }

@@ -929,6 +929,34 @@ fun DetailScreen(
  * layer drawn behind the list. Search, sort and the overflow menu are the top
  * bar's, not this header's.
  */
+/**
+ * A playlist's cover grid: its first four songs, two by two, each keeping
+ * its slot — an upload among them sits in its quadrant like any other song
+ * and stays there until four songs ahead of it push it out.
+ */
+@Composable
+private fun PlaylistCollage(songs: List<Song>, fallbackUrl: String?, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        for (row in 0..1) {
+            Row(Modifier.weight(1f)) {
+                for (col in 0..1) {
+                    val index = row * 2 + col
+                    val song = songs.getOrNull(index) ?: songs.lastOrNull()
+                    val model = song?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl
+                    AsyncImage(
+                        model = model.artworkAt(HEADER_ART_PX),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ReleaseHeader(
     page: DetailPage,
@@ -963,6 +991,16 @@ private fun ReleaseHeader(
     // to the page's width it would only tint the top of the screen.
     val bleed = fullBleed && artUrl != null && !artFailed
     val likedCover = page.browseId == "VLLM"
+    // A playlist's cover is its first four songs in a grid. YouTube serves
+    // that grid as one image, which knows nothing about an upload filed
+    // under the playlist — so when an upload is among the first four (or
+    // YouTube gave no cover at all), the grid is drawn from the songs
+    // themselves, the upload keeping exactly its quadrant slot.
+    val firstFour = songs.take(4)
+    val useCollage = page.type == BrowseType.PLAYLIST && !likedCover &&
+        songs.size >= 2 &&
+        (page.thumbnailUrl == null ||
+            firstFour.any { it.videoId.startsWith("personal:") })
 
     Column(
         modifier = Modifier
@@ -986,39 +1024,44 @@ private fun ReleaseHeader(
                     .aspectRatio(1f),
             ) {
                 var canvasCover by remember(canvas) { mutableStateOf(0f) }
-                AsyncImage(
-                    model = artUrl.artworkAt(HEADER_ART_PX),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    onState = { artFailed = it is AsyncImagePainter.State.Error },
-                    modifier = Modifier
-                        .matchParentSize()
-                        // The mask below erases part of what this layer drew,
-                        // which it can only do in a buffer of its own.
-                        .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
-                            // Hand off to the clip so its dissolve reveals the
-                            // page colour, not the still sleeve underneath.
-                            alpha = 1f - canvasCover
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            // The player banner's dissolve, along smootherstep so
-                            // neither end of it shows as a line.
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
-                                        val t = i / FADE_CURVE_STOPS.toFloat()
-                                        t to Color.Black.copy(alpha = 1f - smootherStep(t))
-                                    },
-                                    startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
-                                    endY = size.height,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                        .background(palette.elevated),
-                )
+                val coverModifier = Modifier
+                    .matchParentSize()
+                    // The mask below erases part of what this layer drew,
+                    // which it can only do in a buffer of its own.
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        // Hand off to the clip so its dissolve reveals the
+                        // page colour, not the still sleeve underneath.
+                        alpha = 1f - canvasCover
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        // The player banner's dissolve, along smootherstep so
+                        // neither end of it shows as a line.
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = Array(FADE_CURVE_STOPS + 1) { i ->
+                                    val t = i / FADE_CURVE_STOPS.toFloat()
+                                    t to Color.Black.copy(alpha = 1f - smootherStep(t))
+                                },
+                                startY = size.height * (1f - FULL_BLEED_FADE_FRACTION),
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .background(palette.elevated)
+                if (useCollage) {
+                    PlaylistCollage(firstFour, artUrl, coverModifier)
+                } else {
+                    AsyncImage(
+                        model = artUrl.artworkAt(HEADER_ART_PX),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onState = { artFailed = it is AsyncImagePainter.State.Error },
+                        modifier = coverModifier,
+                    )
+                }
                 if (likedCover) {
                     Image(
                         painter = painterResource(R.drawable.liked_songs),
@@ -1078,13 +1121,17 @@ private fun ReleaseHeader(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            AsyncImage(
-                model = artUrl.artworkAt(HEADER_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onState = { artFailed = it is AsyncImagePainter.State.Error },
-                modifier = Modifier.matchParentSize(),
-            )
+            if (useCollage) {
+                PlaylistCollage(firstFour, artUrl, Modifier.matchParentSize())
+            } else {
+                AsyncImage(
+                    model = artUrl.artworkAt(HEADER_ART_PX),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onState = { artFailed = it is AsyncImagePainter.State.Error },
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             // The heart cover only where YouTube gave the page its own cover;
             // over a first-song sleeve (an upload's, say) it would bury it.
             if (likedCover && page.thumbnailUrl != null) {
