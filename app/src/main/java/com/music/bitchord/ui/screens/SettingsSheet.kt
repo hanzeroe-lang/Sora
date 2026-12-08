@@ -2195,6 +2195,13 @@ fun SettingsScreen(
         var uploadLinkArtist by remember { mutableStateOf(true) }
         var uploadLinkAlbum by remember { mutableStateOf(true) }
         var uploadExplicit by remember { mutableStateOf(false) }
+        var uploadLyricsText by remember { mutableStateOf("") }
+        var uploadLyricsCandidates by remember {
+            mutableStateOf<List<com.music.bitchord.data.lyrics.LrcLib.Candidate>>(emptyList())
+        }
+        var uploadLyricsSearching by remember { mutableStateOf(false) }
+        var uploadLyricsSearched by remember { mutableStateOf(false) }
+        var uploadDurationMs by remember { mutableStateOf(0L) }
         var uploadBusy by remember { mutableStateOf(false) }
         var uploadError by remember { mutableStateOf<String?>(null) }
         val uploadScope = rememberCoroutineScope()
@@ -2214,6 +2221,23 @@ fun SettingsScreen(
         ) { uri ->
             uploadAudioUri = uri
             uploadAudioName = displayName(uri)
+            if (uri != null) {
+                uploadScope.launch {
+                    uploadDurationMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            try {
+                                retriever.setDataSource(context, uri)
+                                retriever.extractMetadata(
+                                    android.media.MediaMetadataRetriever.METADATA_KEY_DURATION,
+                                )?.toLongOrNull() ?: 0L
+                            } finally {
+                                retriever.release()
+                            }
+                        }.getOrDefault(0L)
+                    }
+                }
+            }
         }
         val coverPicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
@@ -2236,12 +2260,17 @@ fun SettingsScreen(
                             },
                         )
                     }
-                    TextButton(onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                    TextButton(onClick = { coverPicker.launch(arrayOf("image/*", "video/*")) }) {
                         Text(
                             uploadCoverUri?.let { displayName(it) }
                                 ?: stringResource(R.string.upload_choose_cover),
                         )
                     }
+                    Text(
+                        stringResource(R.string.upload_animated_cover),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     OutlinedTextField(
                         value = uploadTitle,
                         onValueChange = { uploadTitle = it },
@@ -2262,6 +2291,88 @@ fun SettingsScreen(
                         label = { Text(stringResource(R.string.upload_album_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        enabled = !uploadLyricsSearching,
+                        onClick = {
+                            val searchTitle = uploadTitle.trim().ifBlank {
+                                uploadAudioName.substringBeforeLast('.')
+                            }
+                            val searchArtist = uploadArtist.trim()
+                            uploadLyricsSearching = true
+                            uploadLyricsSearched = true
+                            uploadScope.launch {
+                                uploadLyricsCandidates = runCatching {
+                                    com.music.bitchord.data.lyrics.LrcLib.searchCandidates(
+                                        searchTitle,
+                                        searchArtist,
+                                        uploadDurationMs,
+                                    )
+                                }.getOrDefault(emptyList())
+                                uploadLyricsSearching = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (uploadLyricsSearching) {
+                                stringResource(R.string.upload_lyrics_searching)
+                            } else {
+                                stringResource(R.string.upload_lyrics_search)
+                            },
+                        )
+                    }
+                    uploadLyricsCandidates.forEach { candidate ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { uploadLyricsText = candidate.syncedLyrics }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(candidate.title.ifBlank { "?" }, maxLines = 1)
+                                Text(
+                                    buildString {
+                                        if (candidate.artist.isNotBlank()) append(candidate.artist)
+                                        if (candidate.durationSeconds > 0) {
+                                            if (isNotEmpty()) append(" · ")
+                                            append(
+                                                "%d:%02d".format(
+                                                    candidate.durationSeconds / 60,
+                                                    candidate.durationSeconds % 60,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (uploadLyricsText == candidate.syncedLyrics) {
+                                Icon(
+                                    androidx.compose.material.icons.Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    if (uploadLyricsSearched && !uploadLyricsSearching &&
+                        uploadLyricsCandidates.isEmpty()) {
+                        Text(
+                            stringResource(R.string.upload_lyrics_none),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = uploadLyricsText,
+                        onValueChange = { uploadLyricsText = it },
+                        label = { Text(stringResource(R.string.upload_lyrics_paste)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 6,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -2406,6 +2517,7 @@ fun SettingsScreen(
                                     albumName = albumName,
                                     albumId = albumId,
                                     explicit = uploadExplicit,
+                                    lyricsText = uploadLyricsText,
                                 )
                             }.fold(
                                 onSuccess = {
@@ -2417,6 +2529,10 @@ fun SettingsScreen(
                                     uploadAudioName = ""
                                     uploadCoverUri = null
                                     uploadExplicit = false
+                                    uploadLyricsText = ""
+                                    uploadLyricsCandidates = emptyList()
+                                    uploadLyricsSearched = false
+                                    uploadDurationMs = 0L
                                 },
                                 onFailure = {
                                     uploadBusy = false

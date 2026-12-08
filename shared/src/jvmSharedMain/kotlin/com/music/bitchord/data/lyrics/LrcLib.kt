@@ -29,6 +29,45 @@ object LrcLib {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    /** One search hit, for a caller that lets the listener choose between them. */
+    data class Candidate(
+        val title: String,
+        val artist: String,
+        val durationSeconds: Int,
+        val syncedLyrics: String,
+    )
+
+    /**
+     * Every synced hit for a fuzzy search, closest duration first — for the
+     * upload flow, where the listener picks the copy that is actually their
+     * recording rather than trusting the closest-length guess.
+     */
+    suspend fun searchCandidates(
+        title: String,
+        artist: String,
+        durationMs: Long = 0L,
+    ): List<Candidate> = withContext(Dispatchers.IO) {
+        val url = "$BASE/search".toHttpUrl().newBuilder()
+            .addQueryParameter("track_name", title.clean())
+            .addQueryParameter("artist_name", artist.clean())
+            .build()
+        val body = runCatching { get(url.toString()) }.getOrNull() ?: return@withContext emptyList()
+        val hits = json.parseToJsonElement(body) as? JsonArray ?: return@withContext emptyList()
+        val seconds = (durationMs / 1000).toInt()
+        hits.mapNotNull { it as? JsonObject }
+            .mapNotNull { hit ->
+                val synced = hit["syncedLyrics"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                Candidate(
+                    title = hit["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    artist = hit["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    durationSeconds = hit["duration"]?.jsonPrimitive?.doubleOrNull?.toInt() ?: 0,
+                    syncedLyrics = synced,
+                )
+            }
+            .sortedBy { abs(it.durationSeconds - seconds) }
+    }
+
     /** Synced lyrics for a track, or null when nothing usable is published. */
     suspend fun lyrics(title: String, artist: String, durationMs: Long): List<LyricLine>? =
         withContext(Dispatchers.IO) {

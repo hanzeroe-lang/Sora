@@ -4707,7 +4707,22 @@ private fun BitChordApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
+                onStartRadio = {
+                    if (song.videoId.startsWith("personal:")) {
+                        // No catalogue to seed a station from: the station is
+                        // this artist's uploads, starting at this song.
+                        val uploads = com.music.bitchord.data.personal.PersonalSongsStore.songs.value
+                            .filter { it.artist.equals(song.artist, ignoreCase = true) }
+                        val queue = uploads.ifEmpty { listOf(song) }
+                        val index = queue.indexOfFirst { it.videoId == song.videoId }
+                            .coerceAtLeast(0)
+                        val activeController = controller
+                        scope.launch { activeController?.playSongs(queue, index) }
+                    } else {
+                        startRadio(song)
+                    }
+                    songActions = null
+                },
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -5261,8 +5276,19 @@ private fun BitChordApp(
                 }
             }
             val deviceIds = remember(deviceChoices) { deviceChoices.map { it.playlistId }.toSet() }
+            val ytChoices = remember(playlists) {
+                playlists.map { playlist ->
+                    if (playlist.thumbnailUrl.isNullOrBlank()) {
+                        val cover = com.music.bitchord.data.personal.PersonalSongsStore
+                            .attachedSongs(playlist.browseId).firstOrNull()?.thumbnailUrl
+                        if (cover != null) playlist.copy(thumbnailUrl = cover) else playlist
+                    } else {
+                        playlist
+                    }
+                }
+            }
             PlaylistPickerSheet(
-                playlists = playlists + deviceChoices,
+                playlists = ytChoices + deviceChoices,
                 loading = playlistsLoading,
                 song = target,
                 startCreating = target == null,
@@ -5312,7 +5338,9 @@ private fun BitChordApp(
                 },
                 onCreate = { title, privacy ->
                     if (personalTarget && target != null) {
-                        OfflinePlaylists.create(title, listOf(target))
+                        // A real playlist on the account, seeded with the
+                        // upload filed under it here — see the ViewModel.
+                        viewModel.createPlaylist(title, privacy, target)
                         showQueueNotice(context.getString(R.string.song_added_to_playlist))
                     } else {
                         viewModel.createPlaylist(title, privacy, target)

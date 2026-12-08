@@ -74,6 +74,17 @@ object CanvasRepository {
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
      */
     suspend fun canvasFor(song: Song): CanvasArtwork? {
+        // An uploaded animated cover is its own clip: no catalogue search,
+        // just the file the listener picked, playing like any other canvas.
+        com.music.bitchord.data.personal.PersonalSongsStore.animatedCoverFile(song)?.let { file ->
+            return CanvasArtwork(
+                url = android.net.Uri.fromFile(file).toString(),
+                title = song.title,
+                artist = song.artist,
+                album = song.albumName,
+                source = CanvasSource.OTHER,
+            )
+        }
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
 

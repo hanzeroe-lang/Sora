@@ -50,6 +50,9 @@ object PersonalSongsStore {
         val albumName: String?,
         val albumId: String? = null,
         val explicit: Boolean = false,
+        val lyricsText: String? = null,
+        val coverIsVideo: Boolean = false,
+        val posterFile: String? = null,
         val audioFile: String,
         val coverFile: String?,
         val durationMs: Long,
@@ -155,6 +158,11 @@ object PersonalSongsStore {
                         albumId = obj.optString("albumId", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         explicit = obj.optBoolean("explicit", false),
+                        lyricsText = obj.optString("lyricsText", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
+                        coverIsVideo = obj.optBoolean("coverIsVideo", false),
+                        posterFile = obj.optString("posterFile", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
                         audioFile = obj.getString("audioFile"),
                         coverFile = obj.optString("coverFile", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
@@ -181,6 +189,9 @@ object PersonalSongsStore {
                         .put("albumName", record.albumName)
                         .put("albumId", record.albumId)
                         .put("explicit", record.explicit)
+                        .put("lyricsText", record.lyricsText)
+                        .put("coverIsVideo", record.coverIsVideo)
+                        .put("posterFile", record.posterFile)
                         .put("audioFile", record.audioFile)
                         .put("coverFile", record.coverFile)
                         .put("durationMs", record.durationMs)
@@ -193,7 +204,8 @@ object PersonalSongsStore {
 
     private fun recordToSong(record: Record): Song {
         val audio = File(dir, record.audioFile)
-        val cover = record.coverFile?.let { File(dir, it) }?.takeIf { it.exists() }
+        // A video cover's still is its poster frame; a GIF animates as it is.
+        val cover = coverFileFor(record)?.takeIf { it.exists() }
         return Song(
             videoId = "personal:${record.id}",
             title = record.title,
@@ -246,6 +258,25 @@ object PersonalSongsStore {
                     song.albumName.equals(albumName, ignoreCase = true))
         }
 
+    private fun coverFileFor(record: Record): File? = when {
+        record.coverIsVideo -> record.posterFile?.let { File(dir, it) }
+            ?: record.coverFile?.let { File(dir, it) }
+        else -> record.coverFile?.let { File(dir, it) }
+    }
+
+    /** The lyrics the listener attached at upload, raw (LRC or plain), if any. */
+    fun lyricsTextFor(videoId: String): String? =
+        _records.value.firstOrNull { "personal:${it.id}" == videoId }?.lyricsText
+
+    /** The uploaded animated cover as a playable file, when the cover is a video. */
+    fun animatedCoverFile(song: Song): File? {
+        if (!isPersonal(song)) return null
+        val record = _records.value.firstOrNull { "personal:${it.id}" == song.videoId }
+            ?: return null
+        if (!record.coverIsVideo) return null
+        return record.coverFile?.let { File(dir, it) }?.takeIf { it.exists() }
+    }
+
     /** Uploads matching [query] by title, artist or album, for normal search. */
     fun search(query: String, limit: Int = 8): List<Song> {
         val q = query.trim()
@@ -272,6 +303,7 @@ object PersonalSongsStore {
         albumName: String?,
         albumId: String? = null,
         explicit: Boolean = false,
+        lyricsText: String? = null,
     ): Song = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val audioExt = extensionOf(context, audioUri, "audio")
@@ -280,6 +312,8 @@ object PersonalSongsStore {
             audioFile.outputStream().use { output -> input.copyTo(output) }
         } ?: error("Could not read the chosen audio file")
 
+        val coverMime = coverUri?.let { context.contentResolver.getType(it).orEmpty() }.orEmpty()
+        val coverIsVideo = coverMime.startsWith("video/")
         val coverFile = coverUri?.let { uri ->
             val ext = extensionOf(context, uri, "jpg")
             val file = File(dir, "$id-cover.$ext")
@@ -287,6 +321,13 @@ object PersonalSongsStore {
                 file.outputStream().use { output -> input.copyTo(output) }
             }
             file
+        }
+        // A video cover lists and previews from a still frame of it; the clip
+        // itself plays in the player like any other animated cover.
+        val posterFile = if (coverIsVideo && coverFile != null) {
+            extractPoster(coverFile, File(dir, "$id-poster.jpg"))
+        } else {
+            null
         }
 
         val durationMs = probeDuration(audioFile)
@@ -298,6 +339,9 @@ object PersonalSongsStore {
             albumName = albumName?.trim()?.takeIf { it.isNotBlank() },
             albumId = albumId,
             explicit = explicit,
+            lyricsText = lyricsText?.trim()?.takeIf { it.isNotBlank() },
+            coverIsVideo = coverIsVideo,
+            posterFile = posterFile?.name,
             audioFile = audioFile.name,
             coverFile = coverFile?.name,
             durationMs = durationMs,
@@ -314,6 +358,7 @@ object PersonalSongsStore {
         val record = _records.value.firstOrNull { it.id == id } ?: return
         runCatching { File(dir, record.audioFile).delete() }
         record.coverFile?.let { runCatching { File(dir, it).delete() } }
+        record.posterFile?.let { runCatching { File(dir, it).delete() } }
         _records.value = _records.value.filterNot { it.id == id }
         _attachments.value = _attachments.value.mapValues { (_, ids) ->
             ids.filterNot { it == song.videoId }
@@ -351,6 +396,22 @@ object PersonalSongsStore {
             "%d:%02d".format(minutes, seconds)
         }
     }
+
+    private fun extractPoster(video: File, poster: File): File? = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(video.absolutePath)
+            val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: return@runCatching null
+            poster.outputStream().use { out ->
+                @Suppress("DEPRECATION")
+                frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+            }
+            poster.takeIf { it.exists() && it.length() > 0 }
+        } finally {
+            retriever.release()
+        }
+    }.getOrNull()
 
     private fun probeDuration(file: File): Long = runCatching {
         val retriever = MediaMetadataRetriever()

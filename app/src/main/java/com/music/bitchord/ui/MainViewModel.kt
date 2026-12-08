@@ -444,6 +444,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // on them would cost every such file the synced lyrics it got
             // before the file's own words were read at all.
             var embeddedPlain: List<LyricLine>? = null
+            // Lyrics attached at upload win outright: the listener searched
+            // them out or pasted them for this exact file.
+            if (videoId.startsWith("personal:")) {
+                PersonalSongsStore.lyricsTextFor(videoId)?.let { raw ->
+                    EmbeddedLyrics.linesOf(raw)?.let { lines ->
+                        _lyrics.value = lines
+                        _lyricsSource.value = null
+                        _lyricsChecked.value = true
+                        return@launch
+                    }
+                }
+            }
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
                     _lyrics.value = embedded
@@ -1139,8 +1151,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * playlist the user has to add to again.
      */
     fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
-        if (!requireSignIn()) return
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        // An upload seeds a real playlist the same way: the playlist is
+        // created on the account, and the upload is filed under it here —
+        // YouTube has no video id of its own to hold. Signed out, the device
+        // playlist is the create flow instead.
+        if (song != null && PersonalSongsStore.isPersonal(song)) {
+            if (!_signedIn.value) {
+                OfflinePlaylists.create(name, listOf(song))
+                return
+            }
+            viewModelScope.launch {
+                YtMusicRepository.createPlaylist(
+                    title = name,
+                    privacy = privacy,
+                    videoIds = emptyList(),
+                ).fold(
+                    onSuccess = { playlistId ->
+                        val browseId = "VL$playlistId"
+                        PersonalSongsStore.attach(browseId, song)
+                        publishCreatedPlaylist(
+                            playlistId = playlistId,
+                            title = name,
+                            subtitle = "1 song",
+                            thumbnailUrl = song.thumbnailUrl,
+                        )
+                    },
+                    onFailure = { OfflinePlaylists.create(name, listOf(song)) },
+                )
+            }
+            return
+        }
+        if (!requireSignIn()) return
         viewModelScope.launch {
             YtMusicRepository.createPlaylist(
                 title = name,
@@ -1156,6 +1198,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 },
                 onFailure = {},
+            )
+        }
+    }
+
+    /**
+     * Creates a playlist from a selection of uploads: a real playlist on the
+     * account, seeded with the uploads filed under it on this device.
+     */
+    fun createPlaylistFromPersonal(
+        title: String,
+        privacy: PlaylistPrivacy,
+        songs: List<Song>,
+        onComplete: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
+    ) {
+        val uploads = songs.filter { PersonalSongsStore.isPersonal(it) }
+            .distinctBy { it.videoId }
+        if (uploads.isEmpty()) return onComplete(0, 0, songs.size)
+        val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        if (!_signedIn.value) {
+            OfflinePlaylists.create(name, uploads)
+            return onComplete(uploads.size, 0, songs.size - uploads.size)
+        }
+        viewModelScope.launch {
+            YtMusicRepository.createPlaylist(
+                title = name,
+                privacy = privacy,
+                videoIds = emptyList(),
+            ).fold(
+                onSuccess = { playlistId ->
+                    val browseId = "VL$playlistId"
+                    uploads.forEach { PersonalSongsStore.attach(browseId, it) }
+                    publishCreatedPlaylist(
+                        playlistId = playlistId,
+                        title = name,
+                        subtitle = if (uploads.size == 1) "1 song" else "${uploads.size} songs",
+                        thumbnailUrl = uploads.firstOrNull()?.thumbnailUrl,
+                    )
+                    onComplete(uploads.size, 0, songs.size - uploads.size)
+                },
+                onFailure = {
+                    OfflinePlaylists.create(name, uploads)
+                    onComplete(uploads.size, 0, songs.size - uploads.size)
+                },
             )
         }
     }
@@ -2147,6 +2232,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         // folder. They never sync; they just appear.
                         likedSongs = (deviceLikedSongs() + page.likedSongs)
                             .distinctBy { it.videoId },
+                        // A playlist seeded from uploads has no cover of its
+                        // own on YouTube's side: its first upload's cover is.
+                        shelves = page.shelves.map { shelf ->
+                            shelf.copy(
+                                items = shelf.items.map { item ->
+                                    val browseId = item.browseId
+                                    if (item.thumbnailUrl.isNullOrBlank() && browseId != null) {
+                                        val cover = PersonalSongsStore
+                                            .attachedSongs(browseId)
+                                            .firstOrNull()?.thumbnailUrl
+                                        if (cover != null) item.copy(thumbnailUrl = cover) else item
+                                    } else {
+                                        item
+                                    }
+                                },
+                            )
+                        },
                     ),
                 )
             },

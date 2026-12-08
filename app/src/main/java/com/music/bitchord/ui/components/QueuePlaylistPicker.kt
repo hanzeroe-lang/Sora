@@ -86,8 +86,17 @@ fun QueuePlaylistPicker(
         emptyList()
     }
     val deviceIds = remember(deviceChoices) { deviceChoices.map { it.playlistId }.toSet() }
+    val ytPlaylists = viewModel.playlists.collectAsState().value
     val choices = if (merged) {
-        viewModel.playlists.collectAsState().value + deviceChoices
+        ytPlaylists.map { playlist ->
+            if (playlist.thumbnailUrl.isNullOrBlank()) {
+                val cover = com.music.bitchord.data.personal.PersonalSongsStore
+                    .attachedSongs(playlist.browseId).firstOrNull()?.thumbnailUrl
+                if (cover != null) playlist.copy(thumbnailUrl = cover) else playlist
+            } else {
+                playlist
+            }
+        } + deviceChoices
     } else if (device) {
         deviceChoices
     } else {
@@ -140,6 +149,10 @@ fun QueuePlaylistPicker(
                 submitted = true
                 when {
                     compatible.isEmpty() -> complete(0, 0, 0)
+                    merged && compatible.all { it.videoId.startsWith("personal:") } -> {
+                        // A real playlist seeded with the uploaded selection.
+                        viewModel.createPlaylistFromPersonal(title, privacy, compatible, complete)
+                    }
                     device -> {
                         // A new playlist holds each file once; a repeated queue row is already there.
                         val created = runCatching { OfflinePlaylists.create(title, compatible) }.isSuccess

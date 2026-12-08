@@ -409,6 +409,11 @@
     <string name="uploading">Uploading…</string>
     <string name="upload_failed">Upload failed. Please try again.</string>
     <string name="upload_explicit">Explicit</string>
+    <string name="upload_lyrics_search">Search lyrics for this song</string>
+    <string name="upload_lyrics_paste">…or paste your own lyrics</string>
+    <string name="upload_lyrics_searching">Searching lyrics…</string>
+    <string name="upload_lyrics_none">No synced lyrics found — paste your own below.</string>
+    <string name="upload_animated_cover">Animated cover art (video or GIF) also works</string>
     <string name="upload_link_album">Link album to the real album page</string>
     <string name="upload_link_album_subtitle">On: the album name opens that album when one matches. Off: a local album page with your uploads under that name.</string>
     <string name="my_uploads">Your uploads</string>
