@@ -4752,7 +4752,8 @@ private fun BitChordApp(
                 },
                 onAddToPlaylist = {
                     songActions = null
-                    if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
+                    if (song.localUri != null && (song.videoId.startsWith("content://") ||
+                        song.videoId.startsWith("file://") || song.videoId.startsWith("personal:"))) {
                         offlinePlaylistTarget = song
                     } else {
                         viewModel.loadPlaylists()

@@ -2193,6 +2193,8 @@ fun SettingsScreen(
         var uploadAudioName by remember { mutableStateOf("") }
         var uploadCoverUri by remember { mutableStateOf<Uri?>(null) }
         var uploadLinkArtist by remember { mutableStateOf(true) }
+        var uploadLinkAlbum by remember { mutableStateOf(true) }
+        var uploadExplicit by remember { mutableStateOf(false) }
         var uploadBusy by remember { mutableStateOf(false) }
         var uploadError by remember { mutableStateOf<String?>(null) }
         val uploadScope = rememberCoroutineScope()
@@ -2261,6 +2263,30 @@ fun SettingsScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.upload_link_album))
+                            Text(
+                                stringResource(R.string.upload_link_album_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IosSwitch(
+                            checked = uploadLinkAlbum,
+                            onCheckedChange = { uploadLinkAlbum = it },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.upload_explicit),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IosSwitch(
+                            checked = uploadExplicit,
+                            onCheckedChange = { uploadExplicit = it },
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.upload_link_artist))
@@ -2347,6 +2373,29 @@ fun SettingsScreen(
                                     else -> com.music.bitchord.data.personal.PersonalSongsStore
                                         .localArtistPageId(artistName)
                                 }
+                                val albumName = uploadAlbum.trim()
+                                val albumId = when {
+                                    albumName.isBlank() -> null
+                                    uploadLinkAlbum -> {
+                                        val matched = runCatching {
+                                            com.music.bitchord.data.YtMusicRepository
+                                                .search(
+                                                    albumName,
+                                                    com.music.bitchord.data.model.SearchFilter.ALBUMS,
+                                                ).getOrNull()
+                                        }.getOrNull()
+                                        matched
+                                            ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
+                                            ?.firstOrNull {
+                                                it.item.title.equals(albumName, ignoreCase = true)
+                                            }
+                                            ?.item?.browseId
+                                            ?: com.music.bitchord.data.personal.PersonalSongsStore
+                                                .localAlbumPageId(albumName)
+                                    }
+                                    else -> com.music.bitchord.data.personal.PersonalSongsStore
+                                        .localAlbumPageId(albumName)
+                                }
                                 com.music.bitchord.data.personal.PersonalSongsStore.import(
                                     context = context,
                                     audioUri = audio,
@@ -2354,7 +2403,9 @@ fun SettingsScreen(
                                     title = uploadTitle,
                                     artist = artistName,
                                     artistId = artistId,
-                                    albumName = uploadAlbum,
+                                    albumName = albumName,
+                                    albumId = albumId,
+                                    explicit = uploadExplicit,
                                 )
                             }.fold(
                                 onSuccess = {
@@ -2365,6 +2416,7 @@ fun SettingsScreen(
                                     uploadAudioUri = null
                                     uploadAudioName = ""
                                     uploadCoverUri = null
+                                    uploadExplicit = false
                                 },
                                 onFailure = {
                                     uploadBusy = false

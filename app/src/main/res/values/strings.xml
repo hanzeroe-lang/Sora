@@ -408,6 +408,9 @@
     <string name="upload_save">Upload</string>
     <string name="uploading">Uploading…</string>
     <string name="upload_failed">Upload failed. Please try again.</string>
+    <string name="upload_explicit">Explicit</string>
+    <string name="upload_link_album">Link album to the real album page</string>
+    <string name="upload_link_album_subtitle">On: the album name opens that album when one matches. Off: a local album page with your uploads under that name.</string>
     <string name="my_uploads">Your uploads</string>
     <string name="delete_upload">Delete this upload</string>
     <string name="liquid_glass">Liquid Glass</string>

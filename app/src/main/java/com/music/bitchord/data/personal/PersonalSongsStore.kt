@@ -47,6 +47,8 @@ object PersonalSongsStore {
         val artist: String,
         val artistId: String?,
         val albumName: String?,
+        val albumId: String? = null,
+        val explicit: Boolean = false,
         val audioFile: String,
         val coverFile: String?,
         val durationMs: Long,
@@ -82,6 +84,9 @@ object PersonalSongsStore {
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         albumName = obj.optString("albumName", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
+                        albumId = obj.optString("albumId", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
+                        explicit = obj.optBoolean("explicit", false),
                         audioFile = obj.getString("audioFile"),
                         coverFile = obj.optString("coverFile", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
@@ -106,6 +111,8 @@ object PersonalSongsStore {
                         .put("artist", record.artist)
                         .put("artistId", record.artistId)
                         .put("albumName", record.albumName)
+                        .put("albumId", record.albumId)
+                        .put("explicit", record.explicit)
                         .put("audioFile", record.audioFile)
                         .put("coverFile", record.coverFile)
                         .put("durationMs", record.durationMs)
@@ -126,7 +133,9 @@ object PersonalSongsStore {
             thumbnailUrl = cover?.let { Uri.fromFile(it).toString() },
             durationText = record.durationMs.takeIf { it > 0 }?.let { formatDuration(it) },
             artistId = record.artistId,
+            albumId = record.albumId,
             albumName = record.albumName,
+            isExplicit = if (record.explicit) true else null,
             localUri = Uri.fromFile(audio).toString(),
             localPath = audio.absolutePath,
             localDateAddedSeconds = record.addedAtEpochMs / 1000,
@@ -141,10 +150,33 @@ object PersonalSongsStore {
     fun localArtistPageId(artistName: String): String =
         LocalGroups.artistPageId(FOLDER_ID, artistName)
 
+    /** The local album page id for uploads under [albumName]. */
+    fun localAlbumPageId(albumName: String): String =
+        LocalGroups.albumPageId(FOLDER_ID, albumName)
+
     fun isPersonal(song: Song): Boolean = song.videoId.startsWith("personal:")
 
     fun songById(videoId: String): Song? =
         songs.value.firstOrNull { it.videoId == videoId }
+
+    /**
+     * Uploads that belong on [artistBrowseId]'s page: linked to it by id, or
+     * carrying its name when no link was matched — so an upload shows on the
+     * artist's profile either way.
+     */
+    fun forArtist(artistBrowseId: String, artistName: String?): List<Song> =
+        songs.value.filter { song ->
+            song.artistId == artistBrowseId ||
+                (artistName != null && song.artist.equals(artistName, ignoreCase = true))
+        }
+
+    /** Uploads that belong on [albumBrowseId]'s page, by link or by album name. */
+    fun forAlbum(albumBrowseId: String, albumName: String?): List<Song> =
+        songs.value.filter { song ->
+            song.albumId == albumBrowseId ||
+                (song.albumId == null && albumName != null &&
+                    song.albumName.equals(albumName, ignoreCase = true))
+        }
 
     /** Uploads matching [query] by title, artist or album, for normal search. */
     fun search(query: String, limit: Int = 8): List<Song> {
@@ -170,6 +202,8 @@ object PersonalSongsStore {
         artist: String,
         artistId: String?,
         albumName: String?,
+        albumId: String? = null,
+        explicit: Boolean = false,
     ): Song = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val audioExt = extensionOf(context, audioUri, "audio")
@@ -194,6 +228,8 @@ object PersonalSongsStore {
             artist = artist.trim().ifBlank { "Unknown Artist" },
             artistId = artistId,
             albumName = albumName?.trim()?.takeIf { it.isNotBlank() },
+            albumId = albumId,
+            explicit = explicit,
             audioFile = audioFile.name,
             coverFile = coverFile?.name,
             durationMs = durationMs,

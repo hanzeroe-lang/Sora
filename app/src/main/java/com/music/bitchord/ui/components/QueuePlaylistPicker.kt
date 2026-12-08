@@ -121,7 +121,8 @@ fun QueuePlaylistPicker(
 
 /** Match MainActivity's existing single-song dispatcher, not generic locality. */
 private fun usesDevicePlaylist(song: Song): Boolean = song.localUri != null &&
-    (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
+    (song.videoId.startsWith("content://") || song.videoId.startsWith("file://") ||
+        song.videoId.startsWith("personal:"))
 
 /**
  * Adds [songs] to the device playlists picked, counting songs rather than

@@ -2082,6 +2082,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { fetchLibrary(identity) }
     }
 
+    /** Songs starred on this device (uploads included), newest first. */
+    private fun deviceLikedSongs(): List<Song> =
+        OfflinePlaylists.playlists.value.firstOrNull { it.isLiked }?.songs.orEmpty()
+
     private suspend fun fetchLibrary(identity: String?) {
         val next = YtMusicRepository.library().fold(
             onSuccess = { page ->
@@ -2091,7 +2095,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // a liked track past the first page still reads as liked.
                 page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
-                else UiState.Success(page.copy(likedContinuation = null))
+                else UiState.Success(
+                    page.copy(
+                        likedContinuation = null,
+                        // Starred device files — uploads included — live in
+                        // Liked Music here too, not only in the device Liked
+                        // folder. They never sync; they just appear.
+                        likedSongs = (deviceLikedSongs() + page.likedSongs)
+                            .distinctBy { it.videoId },
+                    ),
+                )
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
@@ -2986,10 +2999,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             subscriberCountText = page.subscriberCountText
                             monthlyListenerCount = page.monthlyListenerCount
                             subscription = page.subscription
-                            if (page.songs.isEmpty()) {
+                            // The listener's own uploads for this artist lead
+                            // its top songs, linked by id or by name.
+                            val mine = PersonalSongsStore.forArtist(browseId, page.name)
+                            val topSongs = (mine + page.songs)
+                                .distinctBy { it.videoId }
+                                .withArtwork(thumbnailUrl ?: artwork)
+                            if (topSongs.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                UiState.Success(topSongs)
                             }
                         },
                         onFailure = { UiState.Error(it.friendly()) },
@@ -3020,13 +3039,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 if (thumbnailUrl == null) artwork = header.thumbnailUrl
                             }
                             description = page.description
-                            if (page.songs.isEmpty()) {
+                            // This device's own songs belong on the page they
+                            // were filed under: starred files on Liked Music,
+                            // uploads on the album they were uploaded to.
+                            val mine = when {
+                                browseId == YtMusicRepository.LIKED_MUSIC ->
+                                    deviceLikedSongs()
+                                resolved == BrowseType.ALBUM ->
+                                    PersonalSongsStore.forAlbum(
+                                        browseId,
+                                        page.header?.title ?: name,
+                                    )
+                                else -> emptyList()
+                            }
+                            val withMine = (mine + page.songs).distinctBy { it.videoId }
+                            if (withMine.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
                                 more = page.continuation
                                 suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
                                 library = page.library
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                UiState.Success(withMine.withArtwork(thumbnailUrl ?: artwork))
                             }
                         },
                         onFailure = { UiState.Error(it.friendly()) },
