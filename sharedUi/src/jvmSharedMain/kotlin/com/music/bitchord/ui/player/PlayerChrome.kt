@@ -40,6 +40,13 @@ internal val LocalIosStylePlayerGlyphs = compositionLocalOf { false }
 internal val LocalChromeSoftened = compositionLocalOf { false }
 
 /**
+ * How light the artwork is behind the player, 0 (black) to 1 (white). Surfaces
+ * that would otherwise vanish on a bright cover — the iOS-style action discs —
+ * use it to deepen their ink a little as the backdrop lightens.
+ */
+internal val LocalPlayerBackdropLuminance = compositionLocalOf { 0.5f }
+
+/**
  * How strong a control's "full" white is while the blend is on. Solid white comes
  * out of [additiveChrome] as solid white, with none of the backdrop in it.
  */

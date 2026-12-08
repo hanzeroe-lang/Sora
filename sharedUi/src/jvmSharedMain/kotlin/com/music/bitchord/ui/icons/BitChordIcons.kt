@@ -24,6 +24,18 @@ object BitChordIcons {
     private const val STROKE = 2.2f
     private val stroke = SolidColor(Color.Black)
 
+    /** [point] nudged [distance] along the edge towards [toward]. */
+    private fun edgePoint(
+        point: Pair<Float, Float>,
+        toward: Pair<Float, Float>,
+        distance: Float,
+    ): Pair<Float, Float> {
+        val dx = toward.first - point.first
+        val dy = toward.second - point.second
+        val length = kotlin.math.sqrt(dx * dx + dy * dy)
+        return point.first + dx / length * distance to point.second + dy / length * distance
+    }
+
     /** Compact list and quotation-bubble shapes used by the player controls. */
     val Queue: ImageVector by lazy {
         ImageVector.Builder(
@@ -499,7 +511,7 @@ object BitChordIcons {
 
     val StarFilled: ImageVector by lazy { star("bc_star_filled", filled = true) }
 
-    /** The iOS 18 button style wants the same star with fully pointed tips. */
+    /** iOS 18: the same star, tips shaved by a fraction of a pixel. */
     val StarPointy: ImageVector by lazy { star("bc_star_pointy", filled = false, pointy = true) }
 
     val StarFilledPointy: ImageVector by lazy { star("bc_star_filled_pointy", filled = true, pointy = true) }
@@ -519,16 +531,33 @@ object BitChordIcons {
             ) {
                 // Outer radius 9, inner 0.44 of it, centred on its own bounds
                 // so the shorter lower half doesn't sit the star high.
-                moveTo(12f, 3.86f)
-                lineTo(14.33f, 9.66f)
-                lineTo(20.56f, 10.08f)
-                lineTo(15.77f, 14.08f)
-                lineTo(17.29f, 20.14f)
-                lineTo(12f, 16.82f)
-                lineTo(6.71f, 20.14f)
-                lineTo(8.23f, 14.08f)
-                lineTo(3.44f, 10.08f)
-                lineTo(9.67f, 9.66f)
+                val points = listOf(
+                    12f to 3.86f, 14.33f to 9.66f, 20.56f to 10.08f,
+                    15.77f to 14.08f, 17.29f to 20.14f, 12f to 16.82f,
+                    6.71f to 20.14f, 8.23f to 14.08f, 3.44f to 10.08f,
+                    9.67f to 9.66f,
+                )
+                // iOS style keeps the full stroke weight. Shaving just 0.3 px
+                // off each outer tip takes the needle point down to a barely
+                // perceptible flat — a tiny rounding, not the thin outline.
+                val shaved = if (pointy) {
+                    val tip = 0.3f
+                    points.flatMapIndexed { i, point ->
+                        if (i % 2 != 0) {
+                            listOf(point)
+                        } else {
+                            val before = points[(i - 1 + points.size) % points.size]
+                            val after = points[(i + 1) % points.size]
+                            listOf(edgePoint(point, before, tip), edgePoint(point, after, tip))
+                        }
+                    }
+                } else {
+                    points
+                }
+                shaved.forEachIndexed { i, point ->
+                    if (i == 0) moveTo(point.first, point.second)
+                    else lineTo(point.first, point.second)
+                }
                 close()
             }
         }.build()

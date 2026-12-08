@@ -2275,6 +2275,9 @@ fun NowPlayingScreen(
         chrome = !disableBlendEffects && !videoFullscreen,
         softened = !spotifyCanvasPresentation &&
             (playerTheme == PlayerTheme.DEFAULT || playerTheme == PlayerTheme.LEGACY),
+        // The action discs read the same top-band lightness the status scrim
+        // uses, so they deepen a touch over a bright sleeve.
+        backdropLuminance = artTopLuminance ?: 0.5f,
         frost = frost,
         live = spotifyCanvasPresentation,
         // Not the host's ⋯ menu: that takes its own still, of everything.
@@ -3157,8 +3160,23 @@ fun NowPlayingScreen(
                                 .graphicsLayer { alpha = spotifyChromeAlpha }
                                 .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
                                 .clip(RoundedCornerShape(3.dp))
-                                .additiveChrome(LocalPlayerChrome.current)
-                                .background(chromeWhite(0.70f)),
+                                // The same ink as the timestamps under the
+                                // scrubber: it takes the artwork's colour
+                                // instead of sitting on a fixed white.
+                                .then(
+                                    if (labelChrome()) {
+                                        Modifier.brightRowChrome(true)
+                                    } else {
+                                        Modifier.additiveChrome(false)
+                                    },
+                                )
+                                .background(
+                                    if (labelChrome()) {
+                                        brightRowInk(ignorePureWhite = true)
+                                    } else {
+                                        labelWhite(0.70f)
+                                    },
+                                ),
                         )
                         // [p] is the shared album-to-panel transition. Keeping this in
                         // composition until its final frame gives the caption a real

@@ -82,6 +82,8 @@ internal fun FrostedPlayerFrame(
     chrome: Boolean,
     /** [LocalChromeSoftened], alongside [chrome]. */
     softened: Boolean = false,
+    /** Artwork lightness under the player, for contrast-sensitive surfaces. */
+    backdropLuminance: Float = 0.5f,
     frost: PlayerFrost?,
     live: Boolean,
     /** Read off composition, so a panel opening recomposes nothing here. */
@@ -116,6 +118,7 @@ internal fun FrostedPlayerFrame(
                 LocalPureWhiteGlyphs provides pureWhiteGlyphs,
                 LocalIosStylePlayerGlyphs provides iosStyleGlyphs,
                 LocalChromeSoftened provides softened,
+                LocalPlayerBackdropLuminance provides backdropLuminance,
                 content = content,
             )
         }

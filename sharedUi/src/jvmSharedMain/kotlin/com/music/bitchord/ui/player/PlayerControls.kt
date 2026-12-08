@@ -30,6 +30,7 @@ import androidx.compose.animation.AnimatedVisibility
 import org.jetbrains.compose.resources.DrawableResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -970,7 +971,7 @@ private const val SCRUBBER_LABELS_DODGED = true
 /** The volume bar's two speakers, drawn as the bottom row's glyphs are. */
 @Composable
 @ReadOnlyComposable
-private fun brightRowInk(ignorePureWhite: Boolean = false): Color = when {
+internal fun brightRowInk(ignorePureWhite: Boolean = false): Color = when {
     !ignorePureWhite && LocalPureWhiteGlyphs.current -> Color.White
     !BOTTOM_ROW_BRIGHT -> VibrantChromeInk
     LocalChromeSoftened.current -> SoftenedChromeInk
@@ -986,11 +987,11 @@ private fun brightRowInk(ignorePureWhite: Boolean = false): Color = when {
  */
 @Composable
 @ReadOnlyComposable
-private fun labelChrome(): Boolean = LocalPlayerChrome.current || LocalPureWhiteGlyphs.current
+internal fun labelChrome(): Boolean = LocalPlayerChrome.current || LocalPureWhiteGlyphs.current
 
 @Composable
 @ReadOnlyComposable
-private fun labelWhite(alpha: Float): Color {
+internal fun labelWhite(alpha: Float): Color {
     val chrome = LocalPlayerChrome.current || LocalPureWhiteGlyphs.current
     return Color.White.copy(alpha = if (chrome) alpha - CHROME_ALPHA_DROP else alpha)
 }
@@ -998,7 +999,7 @@ private fun labelWhite(alpha: Float): Color {
 /** [BrightChromeInk] a touch down, about 2.75x, for [LocalChromeSoftened]. */
 private val SoftenedChromeInk = Color(0xFFA2A2A2)
 
-private fun Modifier.brightRowChrome(chrome: Boolean): Modifier = vibrantChrome(chrome)
+internal fun Modifier.brightRowChrome(chrome: Boolean): Modifier = vibrantChrome(chrome)
 
 /**
  * The seek and volume bars dodged as the bottom row's glyphs are, rather than
@@ -1084,6 +1085,20 @@ internal fun CircleGlyph(
 ) {
     val iosStyle = LocalIosStylePlayerGlyphs.current
     val glyphSize = if (iosStyle) 20.dp else 26.dp
+    // iOS action discs sit on whatever the cover puts behind them. Deepen the
+    // grey a little as that backdrop lightens, so the glyph always has an edge.
+    val backdropLight = ((LocalPlayerBackdropLuminance.current - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val discGrey = (0x8E - (backdropLight * 0x38).toInt()).coerceIn(0x56, 0x8E)
+    val discColor by animateColorAsState(
+        targetValue = Color(
+            discGrey / 255f,
+            discGrey / 255f,
+            (discGrey + 1) / 255f,
+            0.42f + backdropLight * 0.16f,
+        ),
+        animationSpec = tween(durationMillis = 220),
+        label = "iosActionDisc",
+    )
     val haptics = rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1130,7 +1145,7 @@ internal fun CircleGlyph(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF8E8E93).copy(alpha = 0.42f)),
+                    .background(discColor),
             )
         }
         Crossfade(
