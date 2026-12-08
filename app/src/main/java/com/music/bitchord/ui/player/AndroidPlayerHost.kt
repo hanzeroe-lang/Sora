@@ -103,6 +103,20 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val disableBlendEffects get() = AppSettings.disableBlendEffects
         override val pureWhitePlayerGlyphs get() = AppSettings.pureWhitePlayerGlyphs
         override val iosStylePlayerGlyphs get() = AppSettings.iosStylePlayerGlyphs
+        override val bookmarksEnabled get() = AppSettings.bookmarksEnabled
+        override val songBookmarks get() = com.music.bitchord.data.BookmarksStore.bookmarks
+        override val bookmarkActions get() = com.music.bitchord.data.BookmarksStore.actions
+
+        override fun addBookmark(videoId: String, positionMs: Long) =
+            com.music.bitchord.data.BookmarksStore.add(videoId, positionMs)
+
+        override fun removeBookmark(videoId: String, positionMs: Long) =
+            com.music.bitchord.data.BookmarksStore.remove(videoId, positionMs)
+
+        override fun setBookmarkAction(
+            videoId: String,
+            action: com.music.bitchord.data.model.BookmarkReachAction,
+        ) = com.music.bitchord.data.BookmarksStore.setAction(videoId, action)
         override val showNerdStats get() = AppSettings.showNerdStats
         override val showBestPart get() = AppSettings.showBestPart
         override val showListenTogetherButton get() = AppSettings.showListenTogetherButton

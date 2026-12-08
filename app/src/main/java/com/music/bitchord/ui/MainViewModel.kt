@@ -59,6 +59,7 @@ import com.music.bitchord.data.model.MoodGenreSection
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.personal.PersonalSongsStore
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.Song
@@ -2381,8 +2382,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 runCatching { LocalMediaRepository.getLocalMusic(context) }.fold(
                     onSuccess = { songs ->
-                        if (songs.isEmpty()) UiState.Error(text(R.string.no_local_audio_found))
-                        else UiState.Success(songs)
+                        val all = songs + PersonalSongsStore.songs.value
+                        if (all.isEmpty()) UiState.Error(text(R.string.no_local_audio_found))
+                        else UiState.Success(all)
                     },
                     onFailure = { UiState.Error(text(R.string.no_local_audio_found)) },
                 )
@@ -2479,7 +2481,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // one. Only fall back to a spinner with neither.
                 val exact = searchCache.get(key)
                 val cached = exact?.rows ?: prefixMatch(request.query, request.filter)
-                _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
+                _results.value = cached?.let { UiState.Success(withPersonalUploads(it)) } ?: UiState.Loading
                 // An explicit submit still has to reach the server even when
                 // the same query is cached: that call is what records it in
                 // the account's history.
@@ -2621,12 +2623,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         key: String,
         requestId: Long,
     ): UiState<List<SearchResult>> {
-        val rows = page.rows
+        val rows = withPersonalUploads(page.rows)
         if (rows.isEmpty()) return UiState.Error(text(R.string.no_results))
         searchCache.put(key, SearchCacheEntry(rows, page.continuation))
         searchSession = SearchSession(key, requestId, _filter.value, page.continuation)
         prefetchTopResult(rows)
         return UiState.Success(rows)
+    }
+
+    /**
+     * The listener's own uploads, first: a song they put in the app is theirs
+     * before it is YouTube's catalogue's. Only the mixed and Songs answers
+     * carry tracks, so only those are joined.
+     */
+    private fun withPersonalUploads(rows: List<SearchResult>): List<SearchResult> {
+        if (_filter.value != SearchFilter.ALL && _filter.value != SearchFilter.SONGS) return rows
+        val mine = PersonalSongsStore.search(_query.value)
+            .filter { song -> rows.none { searchResultKey(it) == "v:${song.videoId}" } }
+            .map { SearchResult.Track(it) }
+        return if (mine.isEmpty()) rows else mine + rows
     }
 
     private fun searchResultKey(row: SearchResult): String = when (row) {
@@ -3206,6 +3221,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             browseId == "local:downloads" ->
                 nonEmpty(Downloads.getDownloadedSongs(context)) { "No downloaded tracks" }
             browseId == CACHE_FOLDER_BROWSE_ID -> cachedSongsState()
+            browseId == PersonalSongsStore.FOLDER_ID ->
+                nonEmpty(PersonalSongsStore.songs.value) { text(R.string.no_tracks_here) }
             browseId == "local:all" -> if (!LocalMediaRepository.hasStoragePermission(context)) {
                 UiState.Error(text(R.string.storage_required_read))
             } else {

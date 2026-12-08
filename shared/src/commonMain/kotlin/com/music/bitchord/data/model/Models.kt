@@ -29,6 +29,15 @@ data class ArtistRef(
     val browseId: String? = null,
 )
 
+/** One bookmark on a track: a position in it, and when it was dropped. */
+data class SongBookmark(
+    val positionMs: Long,
+    val createdAtEpochMs: Long = 0L,
+)
+
+/** What happens when playback reaches a bookmark on its track. */
+enum class BookmarkReachAction { CONTINUE, STOP, LOOP, NEXT }
+
 /** A playable YouTube Music track. */
 data class Song(
     val videoId: String,

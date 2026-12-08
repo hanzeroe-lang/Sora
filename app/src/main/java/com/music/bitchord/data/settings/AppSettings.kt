@@ -568,6 +568,12 @@ object AppSettings {
     /** iOS 18 style action buttons on the player: grey discs, smaller hearts and vertically stacked dots. */
     val iosStylePlayerGlyphs = MutableStateFlow(false)
 
+    /**
+     * The player's bookmark button on the cover, bookmark ticks on the
+     * scrubber, and resuming a song from its latest bookmark.
+     */
+    val bookmarksEnabled = MutableStateFlow(false)
+
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
     val liquidGlass = MutableStateFlow(true)
 
@@ -1027,6 +1033,8 @@ object AppSettings {
         this.authStore = authStore
         moveSecretsOutOfSettings()
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(context)
+        com.music.bitchord.data.personal.PersonalSongsStore.init(context)
+        com.music.bitchord.data.BookmarksStore.init(context)
         com.music.bitchord.data.OfflinePlaylists.init(
             context,
             likedTitle = context.getString(com.music.bitchord.R.string.auto_liked),
@@ -1183,6 +1191,7 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         pureWhitePlayerGlyphs.value = prefs.getBoolean(KEY_PURE_WHITE_PLAYER_GLYPHS, false)
         iosStylePlayerGlyphs.value = prefs.getBoolean(KEY_IOS_STYLE_PLAYER_GLYPHS, false)
+        bookmarksEnabled.value = prefs.getBoolean(KEY_BOOKMARKS_ENABLED, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, true)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, true)
         glassFrost.value = prefs.getFloat(KEY_GLASS_FROST, if (glassPerformance.value) 1f else 0f).coerceIn(0f, 1f)
@@ -1814,6 +1823,11 @@ object AppSettings {
     fun setIosStylePlayerGlyphs(value: Boolean) {
         iosStylePlayerGlyphs.value = value
         prefs.edit().putBoolean(KEY_IOS_STYLE_PLAYER_GLYPHS, value).apply()
+    }
+
+    fun setBookmarksEnabled(value: Boolean) {
+        bookmarksEnabled.value = value
+        prefs.edit().putBoolean(KEY_BOOKMARKS_ENABLED, value).apply()
     }
 
     fun setReduceDynamicBlur(value: Boolean) {
@@ -2678,6 +2692,7 @@ object AppSettings {
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_PURE_WHITE_PLAYER_GLYPHS = "pure_white_player_glyphs"
     private const val KEY_IOS_STYLE_PLAYER_GLYPHS = "ios_style_player_glyphs"
+    private const val KEY_BOOKMARKS_ENABLED = "bookmarks_enabled"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
     private const val KEY_GLASS_FROST = "glass_frost"

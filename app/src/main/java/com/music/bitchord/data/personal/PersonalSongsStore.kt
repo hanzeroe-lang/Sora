@@ -1,0 +1,257 @@
+package com.music.bitchord.data.personal
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import com.music.bitchord.data.LocalGroups
+import com.music.bitchord.data.model.Song
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/**
+ * Songs the listener uploaded themselves.
+ *
+ * The audio (and the cover, when one was picked) is copied into the app's own
+ * files, so the song keeps working after the picker closes and no storage
+ * permission is ever needed. Each upload becomes an ordinary [Song] with a
+ * file-backed [Song.localUri]: it appears in normal search, joins normal
+ * playlists and plays like any other track — but exists only on this device,
+ * for this listener.
+ *
+ * The artist is the listener's choice per upload: linked to the real artist
+ * page when one was matched, or to a local artist page holding every upload
+ * under that name, so several uploads can share one local artist and be
+ * shuffled together.
+ */
+object PersonalSongsStore {
+
+    private const val PREF_NAME = "bitchord_personal_songs"
+    private const val KEY_SONGS = "personal_songs_json"
+    private const val DIR_NAME = "personal_songs"
+
+    /** Folder word for local artist pages over these uploads. */
+    const val FOLDER_ID = "local:personal"
+
+    private lateinit var prefs: SharedPreferences
+    private lateinit var dir: File
+
+    private data class Record(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val artistId: String?,
+        val albumName: String?,
+        val audioFile: String,
+        val coverFile: String?,
+        val durationMs: Long,
+        val addedAtEpochMs: Long,
+    )
+
+    private val _records = MutableStateFlow<List<Record>>(emptyList())
+
+    /** Every upload as a song, newest first. */
+    val songs = MutableStateFlow<List<Song>>(emptyList())
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
+        load()
+        refreshSongs()
+    }
+
+    private fun load() {
+        if (!this::prefs.isInitialized) return
+        runCatching {
+            val raw = prefs.getString(KEY_SONGS, null) ?: return
+            val arr = JSONArray(raw)
+            val parsed = mutableListOf<Record>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                parsed.add(
+                    Record(
+                        id = obj.getString("id"),
+                        title = obj.optString("title", ""),
+                        artist = obj.optString("artist", ""),
+                        artistId = obj.optString("artistId", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
+                        albumName = obj.optString("albumName", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
+                        audioFile = obj.getString("audioFile"),
+                        coverFile = obj.optString("coverFile", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
+                        durationMs = obj.optLong("durationMs", 0L),
+                        addedAtEpochMs = obj.optLong("addedAt", 0L),
+                    ),
+                )
+            }
+            _records.value = parsed.sortedByDescending { it.addedAtEpochMs }
+        }
+    }
+
+    private fun persist() {
+        if (!this::prefs.isInitialized) return
+        runCatching {
+            val arr = JSONArray()
+            for (record in _records.value) {
+                arr.put(
+                    JSONObject()
+                        .put("id", record.id)
+                        .put("title", record.title)
+                        .put("artist", record.artist)
+                        .put("artistId", record.artistId)
+                        .put("albumName", record.albumName)
+                        .put("audioFile", record.audioFile)
+                        .put("coverFile", record.coverFile)
+                        .put("durationMs", record.durationMs)
+                        .put("addedAt", record.addedAtEpochMs),
+                )
+            }
+            prefs.edit().putString(KEY_SONGS, arr.toString()).apply()
+        }
+    }
+
+    private fun recordToSong(record: Record): Song {
+        val audio = File(dir, record.audioFile)
+        val cover = record.coverFile?.let { File(dir, it) }?.takeIf { it.exists() }
+        return Song(
+            videoId = "personal:${record.id}",
+            title = record.title,
+            artist = record.artist,
+            thumbnailUrl = cover?.let { Uri.fromFile(it).toString() },
+            durationText = record.durationMs.takeIf { it > 0 }?.let { formatDuration(it) },
+            artistId = record.artistId,
+            albumName = record.albumName,
+            localUri = Uri.fromFile(audio).toString(),
+            localPath = audio.absolutePath,
+            localDateAddedSeconds = record.addedAtEpochMs / 1000,
+        )
+    }
+
+    private fun refreshSongs() {
+        songs.value = _records.value.map(::recordToSong)
+    }
+
+    /** The local artist page id for uploads under [artistName]. */
+    fun localArtistPageId(artistName: String): String =
+        LocalGroups.artistPageId(FOLDER_ID, artistName)
+
+    fun isPersonal(song: Song): Boolean = song.videoId.startsWith("personal:")
+
+    fun songById(videoId: String): Song? =
+        songs.value.firstOrNull { it.videoId == videoId }
+
+    /** Uploads matching [query] by title, artist or album, for normal search. */
+    fun search(query: String, limit: Int = 8): List<Song> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return songs.value.filter { song ->
+            song.title.contains(q, ignoreCase = true) ||
+                song.artist.contains(q, ignoreCase = true) ||
+                song.albumName?.contains(q, ignoreCase = true) == true
+        }.take(limit)
+    }
+
+    /**
+     * Copies [audioUri] (and [coverUri], when picked) into the app's files and
+     * adds the upload. [artistId] is the page the artist name opens: the real
+     * artist's id when linked, or [localArtistPageId] for a local artist.
+     */
+    suspend fun import(
+        context: Context,
+        audioUri: Uri,
+        coverUri: Uri?,
+        title: String,
+        artist: String,
+        artistId: String?,
+        albumName: String?,
+    ): Song = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val audioExt = extensionOf(context, audioUri, "audio")
+        val audioFile = File(dir, "$id.$audioExt")
+        context.contentResolver.openInputStream(audioUri)?.use { input ->
+            audioFile.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Could not read the chosen audio file")
+
+        val coverFile = coverUri?.let { uri ->
+            val ext = extensionOf(context, uri, "jpg")
+            val file = File(dir, "$id-cover.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            file
+        }
+
+        val durationMs = probeDuration(audioFile)
+        val record = Record(
+            id = id,
+            title = title.trim().ifBlank { audioFile.nameWithoutExtension },
+            artist = artist.trim().ifBlank { "Unknown Artist" },
+            artistId = artistId,
+            albumName = albumName?.trim()?.takeIf { it.isNotBlank() },
+            audioFile = audioFile.name,
+            coverFile = coverFile?.name,
+            durationMs = durationMs,
+            addedAtEpochMs = System.currentTimeMillis(),
+        )
+        _records.value = listOf(record) + _records.value
+        persist()
+        refreshSongs()
+        recordToSong(record)
+    }
+
+    fun delete(song: Song) {
+        val id = song.videoId.removePrefix("personal:")
+        val record = _records.value.firstOrNull { it.id == id } ?: return
+        runCatching { File(dir, record.audioFile).delete() }
+        record.coverFile?.let { runCatching { File(dir, it).delete() } }
+        _records.value = _records.value.filterNot { it.id == id }
+        persist()
+        refreshSongs()
+    }
+
+    private fun extensionOf(context: Context, uri: Uri, fallback: String): String {
+        val mime = context.contentResolver.getType(uri).orEmpty()
+        val fromMime = when {
+            mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
+            mime.contains("ogg") || mime.contains("opus") -> "ogg"
+            mime.contains("wav") -> "wav"
+            mime.contains("flac") || mime.contains("x-flac") -> "flac"
+            mime.contains("aac") || mime.contains("mp4") -> "m4a"
+            mime.contains("png") -> "png"
+            mime.contains("webp") -> "webp"
+            mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+            else -> null
+        }
+        if (fromMime != null) return fromMime
+        val segment = uri.lastPathSegment.orEmpty().substringAfterLast('.', "")
+        return segment.takeIf { it.isNotBlank() && it.length <= 5 }?.lowercase() ?: fallback
+    }
+
+    private fun formatDuration(ms: Long): String {
+        val totalSeconds = ms / 1000
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        return if (minutes >= 60) {
+            "%d:%02d:%02d".format(minutes / 60, minutes % 60, seconds)
+        } else {
+            "%d:%02d".format(minutes, seconds)
+        }
+    }
+
+    private fun probeDuration(file: File): Long = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+        } finally {
+            retriever.release()
+        }
+    }.getOrDefault(0L)
+}

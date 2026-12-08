@@ -94,6 +94,8 @@ fun ThinSlider(
      * unplayed bar so the mix is visible before it arrives.
      */
     transitionWindow: ClosedFloatingPointRange<Float>? = null,
+    /** Bookmark positions as fractions of the track, drawn as little vertical ticks. */
+    bookmarkFractions: List<Float> = emptyList(),
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 10.dp,
     activeColor: Color = Color.White.copy(alpha = 0.92f),
@@ -205,6 +207,22 @@ fun ThinSlider(
         ) {
             val radius = CornerRadius(size.height / 2f)
             drawRoundRect(color = inactiveColor, cornerRadius = radius)
+            // Bookmark ticks: thin vertical lines standing a little proud of
+            // the bar, under the played fill.
+            if (bookmarkFractions.isNotEmpty()) {
+                val tickWidth = 2.dp.toPx()
+                val tickHeight = size.height * 2.1f
+                val top = (size.height - tickHeight) / 2f
+                for (fraction in bookmarkFractions) {
+                    val x = size.width * fraction.coerceIn(0f, 1f)
+                    drawRoundRect(
+                        color = markerColor.copy(alpha = 0.95f),
+                        topLeft = androidx.compose.ui.geometry.Offset(x - tickWidth / 2f, top),
+                        size = Size(tickWidth, tickHeight),
+                        cornerRadius = CornerRadius(tickWidth / 2f),
+                    )
+                }
+            }
             // Between the two track colours, and drawn *under* the played fill:
             // once the playhead reaches the window the transition is no longer
             // upcoming, and the ordinary progress colour taking it over is what

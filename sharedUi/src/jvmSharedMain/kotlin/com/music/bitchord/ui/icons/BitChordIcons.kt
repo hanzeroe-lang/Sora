@@ -516,6 +516,34 @@ object BitChordIcons {
 
     val StarFilledPointy: ImageVector by lazy { star("bc_star_filled_pointy", filled = true, pointy = true) }
 
+    /** A bookmark outline — the player's mark button at rest. */
+    val Bookmark: ImageVector by lazy { bookmark("bc_bookmark", filled = false) }
+
+    /** A bookmark filled — the track has a mark on it. */
+    val BookmarkFilled: ImageVector by lazy { bookmark("bc_bookmark_filled", filled = true) }
+
+    private fun bookmark(name: String, filled: Boolean): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+                fill = if (filled) stroke else null,
+            ) {
+                moveTo(7f, 3.8f)
+                lineTo(17f, 3.8f)
+                lineTo(17f, 20.2f)
+                lineTo(12f, 16.4f)
+                lineTo(7f, 20.2f)
+                close()
+            }
+        }.build()
+
     private fun star(name: String, filled: Boolean, pointy: Boolean = false): ImageVector =
         ImageVector.Builder(
             name = name,

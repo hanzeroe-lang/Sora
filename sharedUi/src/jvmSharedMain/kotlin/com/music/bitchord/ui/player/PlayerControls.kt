@@ -48,6 +48,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -236,6 +238,8 @@ internal fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    /** This track's bookmarks, as fractions of its duration, drawn as ticks. */
+    bookmarkFractions: List<Float> = emptyList(),
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
@@ -260,6 +264,7 @@ internal fun PlayerScrubber(
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
+            bookmarkFractions = bookmarkFractions,
             vibrant = ink != null,
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
@@ -1166,6 +1171,129 @@ internal fun CircleGlyph(
             )
         }
     }
+}
+
+/**
+ * The cover's bookmark button: tap drops a bookmark at the playhead,
+ * long-press opens its manage sheet. Filled while the track has any, so a
+ * bookmarked song says so before it is played.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun BookmarkGlyph(
+    hasBookmarks: Boolean,
+    onTap: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    Box(
+        modifier = modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .combinedClickable(
+                onClick = {
+                    haptics.play(Haptic.ToggleOn)
+                    onTap()
+                },
+                onLongClick = {
+                    haptics.play(Haptic.Expand)
+                    onLongPress()
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (hasBookmarks) {
+                com.music.bitchord.ui.icons.BitChordIcons.BookmarkFilled
+            } else {
+                com.music.bitchord.ui.icons.BitChordIcons.Bookmark
+            },
+            contentDescription = stringResource(Res.string.bookmarks),
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/**
+ * A song's bookmarks and what playback does on reaching one: keep playing,
+ * stop, loop back to the bookmark, or jump to the next one.
+ */
+@Composable
+internal fun BookmarkManageDialog(
+    bookmarks: List<com.music.bitchord.data.model.SongBookmark>,
+    action: com.music.bitchord.data.model.BookmarkReachAction,
+    onRemove: (Long) -> Unit,
+    onAction: (com.music.bitchord.data.model.BookmarkReachAction) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.bookmarks)) },
+        text = {
+            Column {
+                if (bookmarks.isEmpty()) {
+                    Text(
+                        stringResource(Res.string.bookmarks_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    bookmarks.sortedBy { it.positionMs }.forEach { bookmark ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                formatTime(bookmark.positionMs),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            androidx.compose.material3.TextButton(
+                                onClick = { onRemove(bookmark.positionMs) },
+                            ) {
+                                Text(stringResource(Res.string.bookmark_remove))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(Res.string.bookmark_at_reach),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                val options = listOf(
+                    com.music.bitchord.data.model.BookmarkReachAction.CONTINUE to Res.string.bookmark_action_continue,
+                    com.music.bitchord.data.model.BookmarkReachAction.STOP to Res.string.bookmark_action_stop,
+                    com.music.bitchord.data.model.BookmarkReachAction.LOOP to Res.string.bookmark_action_loop,
+                    com.music.bitchord.data.model.BookmarkReachAction.NEXT to Res.string.bookmark_action_next,
+                )
+                options.forEach { (value, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAction(value) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = action == value,
+                            onClick = { onAction(value) },
+                        )
+                        Text(stringResource(label), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(Res.string.done))
+            }
+        },
+    )
 }
 
 /**

@@ -9,7 +9,9 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.listentogether.PartyMember
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.model.BookmarkReachAction
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.SongBookmark
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerTheme
@@ -296,6 +298,16 @@ interface PlayerSettingsSource {
     val pureWhitePlayerGlyphs: StateFlow<Boolean>
     /** iOS 18 style action buttons: grey discs, smaller heart glyphs and vertical dots. */
     val iosStylePlayerGlyphs: StateFlow<Boolean>
+    /** The cover's bookmark button, its scrubber ticks and resume-from-bookmark. */
+    val bookmarksEnabled: StateFlow<Boolean> get() = MutableStateFlow(false)
+    /** Every track's bookmarks, by videoId. */
+    val songBookmarks: StateFlow<Map<String, List<SongBookmark>>> get() = MutableStateFlow(emptyMap())
+    /** What playback does on reaching a bookmark, per track. */
+    val bookmarkActions: StateFlow<Map<String, BookmarkReachAction>> get() = MutableStateFlow(emptyMap())
+
+    fun addBookmark(videoId: String, positionMs: Long) = Unit
+    fun removeBookmark(videoId: String, positionMs: Long) = Unit
+    fun setBookmarkAction(videoId: String, action: BookmarkReachAction) = Unit
     val showNerdStats: StateFlow<Boolean>
     /** Whether the "Best Part" button is offered on the artwork. */
     val showBestPart: StateFlow<Boolean>

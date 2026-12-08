@@ -1175,6 +1175,78 @@ fun NowPlayingScreen(
     val meshRefreshMs = MESH_REFRESH_MS.takeIf { tintsOffClip }
 
     val scrub = rememberPlayerScrub(song.videoId, position, durationMs)
+    // Bookmarks: the cover button, the scrubber ticks, resuming from the
+    // latest mark, and what playback does on reaching one.
+    val bookmarksEnabled by PlayerSettings.bookmarksEnabled.collectAsStateWithLifecycle()
+    val allBookmarks by PlayerSettings.songBookmarks.collectAsStateWithLifecycle()
+    val bookmarkActions by PlayerSettings.bookmarkActions.collectAsStateWithLifecycle()
+    val songBookmarks = allBookmarks[song.videoId].orEmpty()
+    var showBookmarks by remember { mutableStateOf(false) }
+    val bookmarkFractions = remember(song.videoId, songBookmarks, durationMs) {
+        if (durationMs > 0) {
+            songBookmarks.map { (it.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) }
+        } else {
+            emptyList()
+        }
+    }
+    var resumedBookmarkAt by remember(song.videoId) { mutableStateOf<Long?>(null) }
+    val resumeTarget = songBookmarks.maxByOrNull { it.createdAtEpochMs }?.positionMs
+    LaunchedEffect(song.videoId, bookmarksEnabled, resumeTarget) {
+        if (!bookmarksEnabled || resumeTarget == null || resumedBookmarkAt == resumeTarget) {
+            return@LaunchedEffect
+        }
+        var waited = 0
+        while (waited < 40) {
+            delay(250)
+            waited++
+            val now = position.positionMs
+            if (now in 0..2_000) {
+                onSeek(resumeTarget)
+                resumedBookmarkAt = resumeTarget
+                break
+            }
+            if (now > 2_000) break
+        }
+    }
+    val bookmarksNow by rememberUpdatedState(songBookmarks)
+    val reachActionNow by rememberUpdatedState(
+        bookmarkActions[song.videoId] ?: com.music.bitchord.data.model.BookmarkReachAction.CONTINUE,
+    )
+    val playingNow by rememberUpdatedState(isPlaying)
+    LaunchedEffect(song.videoId, bookmarksEnabled) {
+        if (!bookmarksEnabled) return@LaunchedEffect
+        var prev = position.positionMs
+        while (true) {
+            delay(250)
+            val now = position.positionMs
+            val marks = bookmarksNow
+            if (marks.isNotEmpty() && now > prev && now - prev < 2_000) {
+                val crossed = marks.firstOrNull { it.positionMs in (prev + 1)..now }
+                if (crossed != null) {
+                    when (reachActionNow) {
+                        com.music.bitchord.data.model.BookmarkReachAction.CONTINUE -> Unit
+                        com.music.bitchord.data.model.BookmarkReachAction.STOP -> {
+                            if (playingNow) onPlayPause()
+                        }
+                        com.music.bitchord.data.model.BookmarkReachAction.LOOP -> onSeek(crossed.positionMs)
+                        com.music.bitchord.data.model.BookmarkReachAction.NEXT -> {
+                            marks.firstOrNull { it.positionMs > crossed.positionMs }
+                                ?.let { onSeek(it.positionMs) }
+                        }
+                    }
+                    prev = if (reachActionNow ==
+                        com.music.bitchord.data.model.BookmarkReachAction.LOOP
+                    ) {
+                        crossed.positionMs
+                    } else {
+                        now
+                    }
+                    continue
+                }
+            }
+            prev = now
+        }
+    }
     // Read by the scrubber itself — see [PlayerScrubber.shown].
     val shown: () -> Float = { scrub.shown(position.positionMs, durationMs) }
     // Back restarts the track rather than stepping back once it is a few
@@ -2307,6 +2379,7 @@ fun NowPlayingScreen(
                                 ?.let { it.start..it.end },
                             onScrub = onScrub,
                             onScrubFinished = onScrubFinished,
+                            bookmarkFractions = bookmarkFractions,
                         ) {
                             PlaybackQualityLabel(
                                 song = song,
@@ -2573,6 +2646,7 @@ fun NowPlayingScreen(
                                         ?.let { it.start..it.end },
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
+                                    bookmarkFractions = bookmarkFractions,
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,
@@ -4049,6 +4123,42 @@ fun NowPlayingScreen(
                                     bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
                                 )
                             }
+                            if (bookmarksEnabled) {
+                                WhileShown({ !collapsePastHalf }) {
+                                    BookmarkGlyph(
+                                        hasBookmarks = songBookmarks.isNotEmpty(),
+                                        onTap = {
+                                            PlayerSettings.addBookmark(
+                                                song.videoId,
+                                                position.positionMs,
+                                            )
+                                        },
+                                        onLongPress = { showBookmarks = true },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp)
+                                            .graphicsLayer {
+                                                alpha = (1f - p() * 2f).coerceIn(0f, 1f) *
+                                                    spotifyChromeAlpha
+                                            },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (showBookmarks && bookmarksEnabled) {
+                            BookmarkManageDialog(
+                                bookmarks = songBookmarks,
+                                action = bookmarkActions[song.videoId]
+                                    ?: com.music.bitchord.data.model.BookmarkReachAction.CONTINUE,
+                                onRemove = { at ->
+                                    PlayerSettings.removeBookmark(song.videoId, at)
+                                },
+                                onAction = { action ->
+                                    PlayerSettings.setBookmarkAction(song.videoId, action)
+                                },
+                                onDismiss = { showBookmarks = false },
+                            )
                         }
 
                         // The music video, across the player's whole width — the
@@ -4577,6 +4687,7 @@ fun NowPlayingScreen(
                             ?.let { it.start..it.end },
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
+                        bookmarkFractions = bookmarkFractions,
                     ) {
                         PlaybackQualityLabel(
                             song = song,

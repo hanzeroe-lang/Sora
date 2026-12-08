@@ -256,6 +256,8 @@ fun SettingsScreen(
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val pureWhitePlayerGlyphs by AppSettings.pureWhitePlayerGlyphs.collectAsStateWithLifecycle()
     val iosStylePlayerGlyphs by AppSettings.iosStylePlayerGlyphs.collectAsStateWithLifecycle()
+    val bookmarksEnabled by AppSettings.bookmarksEnabled.collectAsStateWithLifecycle()
+    val personalSongs by com.music.bitchord.data.personal.PersonalSongsStore.songs.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val navBarMelt by AppSettings.navBarMeltTransition.collectAsStateWithLifecycle()
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
@@ -420,6 +422,7 @@ fun SettingsScreen(
         }
     }
     var showListenBrainzTokenDialog by remember { mutableStateOf(false) }
+    var showUploadDialog by remember { mutableStateOf(false) }
     var showLastfmLoginDialog by remember { mutableStateOf(false) }
     val scrobbleScope = rememberCoroutineScope()
 
@@ -1180,6 +1183,21 @@ fun SettingsScreen(
                     onClick = { AppSettings.setIosStylePlayerGlyphs(!iosStylePlayerGlyphs) },
                 )
             }
+            val bookmarksTitle = stringResource(R.string.player_bookmarks)
+            row(bookmarksTitle, "bookmark", "save spot", "resume", "player") {
+                SettingsRow(
+                    icon = com.music.bitchord.ui.icons.BitChordIcons.Bookmark,
+                    title = bookmarksTitle,
+                    subtitle = stringResource(R.string.player_bookmarks_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = bookmarksEnabled,
+                            onCheckedChange = AppSettings::setBookmarksEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setBookmarksEnabled(!bookmarksEnabled) },
+                )
+            }
             val liquidGlassTitle = stringResource(R.string.liquid_glass)
             row(liquidGlassTitle, "glass", "blur") {
                 SettingsRow(
@@ -1569,6 +1587,15 @@ fun SettingsScreen(
                     subtitle = LocalMediaRepository.selectedFolderLabel(localMusicFolderUri)
                         ?: stringResource(R.string.all_audio_folders),
                     onClick = { localMusicFolderPicker.launch(null) },
+                )
+            }
+            val uploadSongsTitle = stringResource(R.string.upload_your_songs)
+            row(uploadSongsTitle, "upload", "personal", "own songs", "files") {
+                SettingsRow(
+                    icon = SfIcons.FileUpload,
+                    title = uploadSongsTitle,
+                    subtitle = stringResource(R.string.upload_your_songs_subtitle),
+                    onClick = { showUploadDialog = true },
                 )
             }
             if (localMusicFolderUri.isNotBlank()) {
@@ -2153,6 +2180,211 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showPerformanceConfirmation = false }) {
                     Text(stringResource(R.string.not_yet))
+                }
+            },
+        )
+    }
+
+    if (showUploadDialog) {
+        var uploadTitle by remember { mutableStateOf("") }
+        var uploadArtist by remember { mutableStateOf("") }
+        var uploadAlbum by remember { mutableStateOf("") }
+        var uploadAudioUri by remember { mutableStateOf<Uri?>(null) }
+        var uploadAudioName by remember { mutableStateOf("") }
+        var uploadCoverUri by remember { mutableStateOf<Uri?>(null) }
+        var uploadLinkArtist by remember { mutableStateOf(true) }
+        var uploadBusy by remember { mutableStateOf(false) }
+        var uploadError by remember { mutableStateOf<String?>(null) }
+        val uploadScope = rememberCoroutineScope()
+
+        fun displayName(uri: Uri?): String {
+            if (uri == null) return ""
+            return runCatching {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+        }
+
+        val audioPicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            uploadAudioUri = uri
+            uploadAudioName = displayName(uri)
+        }
+        val coverPicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> uploadCoverUri = uri }
+
+        AlertDialog(
+            onDismissRequest = { if (!uploadBusy) showUploadDialog = false },
+            title = { Text(stringResource(R.string.upload_song_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TextButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
+                        Text(
+                            if (uploadAudioUri == null) {
+                                stringResource(R.string.upload_choose_audio)
+                            } else {
+                                uploadAudioName.ifBlank { stringResource(R.string.upload_choose_audio) }
+                            },
+                        )
+                    }
+                    TextButton(onClick = { coverPicker.launch(arrayOf("image/*")) }) {
+                        Text(
+                            uploadCoverUri?.let { displayName(it) }
+                                ?: stringResource(R.string.upload_choose_cover),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = uploadTitle,
+                        onValueChange = { uploadTitle = it },
+                        label = { Text(stringResource(R.string.upload_song_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = uploadArtist,
+                        onValueChange = { uploadArtist = it },
+                        label = { Text(stringResource(R.string.upload_artist_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = uploadAlbum,
+                        onValueChange = { uploadAlbum = it },
+                        label = { Text(stringResource(R.string.upload_album_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.upload_link_artist))
+                            Text(
+                                stringResource(R.string.upload_link_artist_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IosSwitch(
+                            checked = uploadLinkArtist,
+                            onCheckedChange = { uploadLinkArtist = it },
+                        )
+                    }
+                    if (uploadError != null) {
+                        Text(
+                            uploadError ?: "",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (personalSongs.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.my_uploads),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        personalSongs.forEach { song ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AsyncImage(
+                                    model = song.thumbnailUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(song.title, maxLines = 1)
+                                    Text(
+                                        song.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        com.music.bitchord.data.personal.PersonalSongsStore.delete(song)
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.delete_upload))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = uploadAudioUri != null && uploadTitle.isNotBlank() && !uploadBusy,
+                    onClick = {
+                        val audio = uploadAudioUri ?: return@TextButton
+                        uploadBusy = true
+                        uploadError = null
+                        uploadScope.launch {
+                            runCatching {
+                                val artistName = uploadArtist.trim()
+                                val artistId = when {
+                                    artistName.isBlank() -> null
+                                    uploadLinkArtist -> {
+                                        val matched = runCatching {
+                                            com.music.bitchord.data.YtMusicRepository
+                                                .search(
+                                                    artistName,
+                                                    com.music.bitchord.data.model.SearchFilter.ARTISTS,
+                                                ).getOrNull()
+                                        }.getOrNull()
+                                        matched
+                                            ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
+                                            ?.firstOrNull {
+                                                it.item.title.equals(artistName, ignoreCase = true)
+                                            }
+                                            ?.item?.browseId
+                                            ?: com.music.bitchord.data.personal.PersonalSongsStore
+                                                .localArtistPageId(artistName)
+                                    }
+                                    else -> com.music.bitchord.data.personal.PersonalSongsStore
+                                        .localArtistPageId(artistName)
+                                }
+                                com.music.bitchord.data.personal.PersonalSongsStore.import(
+                                    context = context,
+                                    audioUri = audio,
+                                    coverUri = uploadCoverUri,
+                                    title = uploadTitle,
+                                    artist = artistName,
+                                    artistId = artistId,
+                                    albumName = uploadAlbum,
+                                )
+                            }.fold(
+                                onSuccess = {
+                                    uploadBusy = false
+                                    uploadTitle = ""
+                                    uploadArtist = ""
+                                    uploadAlbum = ""
+                                    uploadAudioUri = null
+                                    uploadAudioName = ""
+                                    uploadCoverUri = null
+                                },
+                                onFailure = {
+                                    uploadBusy = false
+                                    uploadError = context.getString(R.string.upload_failed)
+                                },
+                            )
+                        }
+                    },
+                ) {
+                    Text(
+                        if (uploadBusy) stringResource(R.string.uploading) else stringResource(R.string.upload_save),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !uploadBusy,
+                    onClick = { showUploadDialog = false },
+                ) {
+                    Text(stringResource(R.string.cancel))
                 }
             },
         )

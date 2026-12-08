@@ -129,6 +129,15 @@
     <string name="translating_lyrics_to">Translating to %1$s…</string>
     <string name="up_next">Up next</string>
     <string name="upgrading_quality">Upgrading quality</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="bookmarks_empty">No bookmarks yet. Tap the bookmark icon on the cover to mark this spot in the song.</string>
+    <string name="bookmark_remove">Remove bookmark</string>
+    <string name="bookmark_at_reach">When playback reaches a bookmark</string>
+    <string name="bookmark_action_continue">Keep playing</string>
+    <string name="bookmark_action_stop">Stop playback</string>
+    <string name="bookmark_action_loop">Loop from the bookmark</string>
+    <string name="bookmark_action_next">Jump to the next bookmark</string>
+    <string name="done">Done</string>
     <string name="waiting">waiting</string>
     <string name="widget_next">Next</string>
     <string name="widget_previous">Previous</string>
