@@ -46,7 +46,7 @@ internal val LocalChromeSoftened = compositionLocalOf { false }
 internal const val CHROME_FULL_ALPHA = 0.73f
 
 /** How far below its plain strength blended content is drawn, so more of the backdrop comes through. */
-private const val CHROME_ALPHA_DROP = 0.15f
+internal const val CHROME_ALPHA_DROP = 0.15f
 
 /** White at [alpha], or that less [CHROME_ALPHA_DROP] while the blend is on. */
 @Composable

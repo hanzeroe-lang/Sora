@@ -272,9 +272,10 @@ internal fun PlayerScrubber(
                 .offset(y = -SCRUBBER_LABEL_LIFT),
         ) {
             // Dodged like the bottom row's glyphs — see [SCRUBBER_LABELS_DODGED].
-            val chrome = LocalPlayerChrome.current
+            // Pure white applies to the controls, not to these labels.
+            val chrome = labelChrome()
             val dodged = chrome && SCRUBBER_LABELS_DODGED
-            val timeColor = if (dodged) brightRowInk() else chromeWhite(0.55f)
+            val timeColor = if (dodged) brightRowInk(ignorePureWhite = true) else labelWhite(0.55f)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -755,7 +756,7 @@ internal fun VolumeRow(
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
 ) {
-    val chrome = LocalPlayerChrome.current
+    val chrome = labelChrome()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -763,7 +764,7 @@ internal fun VolumeRow(
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = null,
-            tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
+            tint = if (chrome) brightRowInk(ignorePureWhite = true) else labelWhite(0.5f),
             modifier = Modifier.size(20.dp).brightRowChrome(chrome),
         )
         Spacer(Modifier.width(10.dp))
@@ -783,7 +784,7 @@ internal fun VolumeRow(
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = null,
-            tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
+            tint = if (chrome) brightRowInk(ignorePureWhite = true) else labelWhite(0.5f),
             modifier = Modifier.size(20.dp).brightRowChrome(chrome),
         )
     }
@@ -969,11 +970,29 @@ private const val SCRUBBER_LABELS_DODGED = true
 /** The volume bar's two speakers, drawn as the bottom row's glyphs are. */
 @Composable
 @ReadOnlyComposable
-private fun brightRowInk(): Color = when {
-    LocalPureWhiteGlyphs.current -> Color.White
+private fun brightRowInk(ignorePureWhite: Boolean = false): Color = when {
+    !ignorePureWhite && LocalPureWhiteGlyphs.current -> Color.White
     !BOTTOM_ROW_BRIGHT -> VibrantChromeInk
     LocalChromeSoftened.current -> SoftenedChromeInk
     else -> BrightChromeInk
+}
+
+/**
+ * The scrubber labels, the quality badge and the volume speakers keep their
+ * usual blended ink even in "pure white glyphs" mode: solid white made these
+ * unreadable over light artwork, and flattened the badge's shimmer.
+ * Blending is therefore treated as active here whenever pure white is on,
+ * whatever the backdrop would otherwise have chosen.
+ */
+@Composable
+@ReadOnlyComposable
+private fun labelChrome(): Boolean = LocalPlayerChrome.current || LocalPureWhiteGlyphs.current
+
+@Composable
+@ReadOnlyComposable
+private fun labelWhite(alpha: Float): Color {
+    val chrome = LocalPlayerChrome.current || LocalPureWhiteGlyphs.current
+    return Color.White.copy(alpha = if (chrome) alpha - CHROME_ALPHA_DROP else alpha)
 }
 
 /** [BrightChromeInk] a touch down, about 2.75x, for [LocalChromeSoftened]. */
@@ -2308,7 +2327,7 @@ private fun LosslessLabel(
     }
     // Dodged like the timestamps either side, but not with the shimmer on:
     // its white highlight would dodge the cover straight to a flat glare.
-    val chrome = LocalPlayerChrome.current
+    val chrome = labelChrome()
     val dodged = chrome && SCRUBBER_LABELS_DODGED && !animated
     Row(
         // Read in the layer, so a frame of the pulse is a redraw of this one
@@ -2324,7 +2343,11 @@ private fun LosslessLabel(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val tint = if (dodged) brightRowInk() else chromeWhite(if (animated) 0.7f else 0.45f)
+        val tint = if (dodged) {
+            brightRowInk(ignorePureWhite = true)
+        } else {
+            labelWhite(if (animated) 0.7f else 0.45f)
+        }
         // At the drawable's own size — the wave is wide, the double-D
         // nearly square, and one box squashed one of them.
         Icon(
@@ -2343,7 +2366,7 @@ private fun LosslessLabel(
                     fontWeight = FontWeight.Medium,
                     fontSize = (MaterialTheme.typography.labelMedium.fontSize.value + BADGE_SIZE_BUMP).sp,
                 ),
-                color = if (dodged) brightRowInk() else chromeWhite(0.45f),
+                color = if (dodged) brightRowInk(ignorePureWhite = true) else labelWhite(0.45f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2383,8 +2406,10 @@ private fun ShimmerText(
         ),
         label = "lossless-shimmer-progress",
     )
-    val tint = Color.White.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f)
-    val baseColor = chromeWhite(baseAlpha)
+    // The sweep keeps animating in pure-white mode too: a solid white band
+    // over solid white text had no visible motion at all.
+    val tint = Color.White.copy(alpha = if (labelChrome()) CHROME_FULL_ALPHA else 1f)
+    val baseColor = labelWhite(baseAlpha)
     // The glyphs are laid out and drawn once, in the plain tint, and the moving
     // band is painted over them in the draw phase with SrcIn — which keeps the
     // glyphs' coverage and takes the gradient's colour, the same pixels a

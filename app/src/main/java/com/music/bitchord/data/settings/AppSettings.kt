@@ -669,7 +669,7 @@ object AppSettings {
      * way — see the hero notes in
      * [NowPlayingScreen][com.music.bitchord.ui.player.NowPlayingScreen].
      */
-    val fullBleedArtwork = MutableStateFlow(true)
+    val fullBleedArtwork = MutableStateFlow(false)
 
     /**
      * The album and playlist page's answer to [fullBleedArtwork]: the sleeve
@@ -695,7 +695,7 @@ object AppSettings {
      * its cost (blobs that drift are a full-screen blur redrawn while they move,
      * where a mesh is drawn once per track and then composited).
      */
-    val playerTheme = MutableStateFlow(PlayerTheme.DEFAULT)
+    val playerTheme = MutableStateFlow(PlayerTheme.LEGACY)
 
     /** Restores the expanded player to the surface the listener left open. */
     val lastPlayerScreen = MutableStateFlow(LastPlayerScreen.MAIN)
@@ -1204,7 +1204,17 @@ object AppSettings {
         updateEffectiveSpotifyCanvasSettings()
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
-        fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        // Full-screen cover art is off by default, and off means the Legacy
+        // player background. One-time upgrade so installs that shipped with
+        // it on don't keep the old default.
+        if (!prefs.contains("full_screen_off_default_v1")) {
+            prefs.edit()
+                .putBoolean(KEY_FULL_BLEED_ARTWORK, false)
+                .putString(KEY_PLAYER_THEME, PlayerTheme.LEGACY.name)
+                .putBoolean("full_screen_off_default_v1", true)
+                .apply()
+        }
+        fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, false)
         // Full-screen playlist artwork is the default. One-time upgrade so
         // installs that predate it don't stay on the old flat cover.
         if (!prefs.contains("full_bleed_detail_default_v2")) {
@@ -1508,17 +1518,17 @@ object AppSettings {
 
     /** Puts the player's look back to its defaults without touching library data. */
     fun resetUiSettings() {
-        playerTheme.value = PlayerTheme.DEFAULT
+        playerTheme.value = PlayerTheme.LEGACY
         liquidGlass.value = true
-        fullBleedArtwork.value = true
+        fullBleedArtwork.value = false
         pureWhitePlayerGlyphs.value = false
         iosStylePlayerGlyphs.value = false
         showAutomixAnalysisButton.value = false
         navBarMeltTransition.value = true
         prefs.edit()
-            .putString(KEY_PLAYER_THEME, PlayerTheme.DEFAULT.name)
+            .putString(KEY_PLAYER_THEME, PlayerTheme.LEGACY.name)
             .putBoolean(KEY_LIQUID_GLASS, true)
-            .putBoolean(KEY_FULL_BLEED_ARTWORK, true)
+            .putBoolean(KEY_FULL_BLEED_ARTWORK, false)
             .putBoolean(KEY_PURE_WHITE_PLAYER_GLYPHS, false)
             .putBoolean(KEY_IOS_STYLE_PLAYER_GLYPHS, false)
             .putBoolean(KEY_SHOW_AUTOMIX_ANALYSIS_BUTTON, false)
@@ -2024,7 +2034,14 @@ object AppSettings {
 
     fun setFullBleedArtwork(value: Boolean) {
         fullBleedArtwork.value = value
-        prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value).apply()
+        val editor = prefs.edit().putBoolean(KEY_FULL_BLEED_ARTWORK, value)
+        // Coming out of full-screen cover art drops the player onto the
+        // Legacy background, whatever theme was underneath it.
+        if (!value) {
+            playerTheme.value = PlayerTheme.LEGACY
+            editor.putString(KEY_PLAYER_THEME, PlayerTheme.LEGACY.name)
+        }
+        editor.apply()
     }
 
     fun setFullBleedDetailArtwork(value: Boolean) {
