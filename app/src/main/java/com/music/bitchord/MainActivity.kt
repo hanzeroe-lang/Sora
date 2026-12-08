@@ -3506,12 +3506,30 @@ private fun BitChordApp(
                                     val removable =
                                         viewModel.editablePlaylist(browseId) != null ||
                                             OfflinePlaylists.isOfflinePlaylist(browseId) ||
+                                            browseId == YtMusicRepository.LIKED_MUSIC ||
                                             localPlaylists.any { it.browseId == browseId } ||
                                             com.music.bitchord.data.personal.PersonalSongsStore
                                                 .attachedSongs(browseId).isNotEmpty()
                                     if (removable) {
                                         { song: Song ->
                                             when {
+                                                browseId == YtMusicRepository.LIKED_MUSIC &&
+                                                    song.localUri != null -> {
+                                                    OfflinePlaylists.remove(
+                                                        OfflinePlaylists.PREFIX +
+                                                            OfflinePlaylists.LIKED_ID,
+                                                        song,
+                                                    )
+                                                    viewModel.dropFromOpenDetail(
+                                                        browseId,
+                                                        song.videoId,
+                                                    )
+                                                }
+                                                browseId == YtMusicRepository.LIKED_MUSIC ->
+                                                    viewModel.setLike(
+                                                        song.videoId,
+                                                        LikeStatus.INDIFFERENT,
+                                                    )
                                                 com.music.bitchord.data.personal.PersonalSongsStore
                                                     .isAttached(browseId, song.videoId) ->
                                                     viewModel.removeFromPlaylist(browseId, song)
@@ -4827,6 +4845,32 @@ private fun BitChordApp(
                             songActions = null
                             com.music.bitchord.data.spotify.LocalPlaylistStore.removeSong(id, song)
                             viewModel.reloadLocalDetail(id)
+                        }
+                    } ?: detail?.browseId
+                    ?.takeIf { id ->
+                        !fromPlayer &&
+                            com.music.bitchord.data.personal.PersonalSongsStore
+                                .isAttached(id, song.videoId)
+                    }
+                    ?.let { id ->
+                        {
+                            songActions = null
+                            viewModel.removeFromPlaylist(id, song)
+                        }
+                    } ?: detail?.browseId
+                    ?.takeIf { id -> !fromPlayer && id == YtMusicRepository.LIKED_MUSIC }
+                    ?.let { id ->
+                        {
+                            songActions = null
+                            if (song.localUri != null) {
+                                OfflinePlaylists.remove(
+                                    OfflinePlaylists.PREFIX + OfflinePlaylists.LIKED_ID,
+                                    song,
+                                )
+                                viewModel.dropFromOpenDetail(id, song.videoId)
+                            } else {
+                                viewModel.setLike(song.videoId, LikeStatus.INDIFFERENT)
+                            }
                         }
                     },
                 onRemoveFromCache = if (inCache) {

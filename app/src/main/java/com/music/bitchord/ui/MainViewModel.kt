@@ -1397,6 +1397,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Drops [song] from the playlist page it is being read on, and takes the
      * row out from under the reader rather than waiting for a re-fetch.
      */
+    /** Takes [videoId] out of an open page's list — a device-side removal. */
+    fun dropFromOpenDetail(browseId: String, videoId: String) {
+        _detailStack.value = _detailStack.value.map { page ->
+            val songs = (page.songs as? UiState.Success)?.data
+            if (page.browseId != browseId || songs == null) {
+                page
+            } else {
+                page.copy(
+                    songs = UiState.Success(songs.filterNot { it.videoId == videoId }),
+                )
+            }
+        }
+    }
+
     fun removeFromPlaylist(browseId: String, song: Song) {
         if (PersonalSongsStore.isPersonal(song)) {
             PersonalSongsStore.detach(browseId, song)

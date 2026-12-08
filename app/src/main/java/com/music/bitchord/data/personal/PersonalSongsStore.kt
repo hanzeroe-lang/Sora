@@ -31,6 +31,9 @@ import java.util.UUID
  */
 object PersonalSongsStore {
 
+    /** One credited artist on an upload, linked to a page where one matched. */
+    data class Credit(val name: String, val browseId: String? = null)
+
     private const val PREF_NAME = "bitchord_personal_songs"
     private const val KEY_SONGS = "personal_songs_json"
     private const val KEY_ATTACHMENTS = "personal_attachments_json"
@@ -47,6 +50,7 @@ object PersonalSongsStore {
         val title: String,
         val artist: String,
         val artistId: String?,
+        val credits: List<Credit> = emptyList(),
         val albumName: String?,
         val albumId: String? = null,
         val explicit: Boolean = false,
@@ -154,6 +158,26 @@ object PersonalSongsStore {
                         artist = obj.optString("artist", ""),
                         artistId = obj.optString("artistId", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
+                        credits = run {
+                            val arr = obj.optJSONArray("credits")
+                            if (arr == null) {
+                                emptyList()
+                            } else {
+                                (0 until arr.length()).mapNotNull { i ->
+                                    val credit = arr.optJSONObject(i) ?: return@mapNotNull null
+                                    val name = credit.optString("n").trim()
+                                    if (name.isEmpty()) {
+                                        null
+                                    } else {
+                                        Credit(
+                                            name = name,
+                                            browseId = credit.optString("id", null)
+                                                .takeIf { !it.isNullOrBlank() && it != "null" },
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         albumName = obj.optString("albumName", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         albumId = obj.optString("albumId", null)
@@ -189,6 +213,14 @@ object PersonalSongsStore {
                         .put("title", record.title)
                         .put("artist", record.artist)
                         .put("artistId", record.artistId)
+                        .put(
+                            "credits",
+                            JSONArray().apply {
+                                record.credits.forEach { credit ->
+                                    put(JSONObject().put("n", credit.name).put("id", credit.browseId))
+                                }
+                            },
+                        )
                         .put("albumName", record.albumName)
                         .put("albumId", record.albumId)
                         .put("explicit", record.explicit)
@@ -210,13 +242,17 @@ object PersonalSongsStore {
         val audio = File(dir, record.audioFile)
         // A video cover's still is its poster frame; a GIF animates as it is.
         val cover = coverFileFor(record)?.takeIf { it.exists() }
+        val credits = record.credits.ifEmpty {
+            listOf(Credit(record.artist, record.artistId))
+        }
         return Song(
             videoId = "personal:${record.id}",
             title = record.title,
-            artist = record.artist,
+            artist = credits.joinToString(", ") { it.name },
             thumbnailUrl = cover?.let { Uri.fromFile(it).toString() },
             durationText = record.durationMs.takeIf { it > 0 }?.let { formatDuration(it) },
-            artistId = record.artistId,
+            artistId = credits.firstOrNull()?.browseId ?: record.artistId,
+            artists = credits.map { com.music.bitchord.data.model.ArtistRef(it.name, it.browseId) },
             albumId = record.albumId,
             albumName = record.albumName,
             isExplicit = if (record.explicit) true else null,
@@ -312,6 +348,7 @@ object PersonalSongsStore {
         explicit: Boolean = false,
         lyricsText: String? = null,
         stillUri: Uri? = null,
+        credits: List<Credit> = emptyList(),
     ): Song = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val audioExt = extensionOf(context, audioUri, "audio")
@@ -352,6 +389,9 @@ object PersonalSongsStore {
             title = title.trim().ifBlank { audioFile.nameWithoutExtension },
             artist = artist.trim().ifBlank { "Unknown Artist" },
             artistId = artistId,
+            credits = credits.ifEmpty {
+                listOf(Credit(artist.trim().ifBlank { "Unknown Artist" }, artistId))
+            },
             albumName = albumName?.trim()?.takeIf { it.isNotBlank() },
             albumId = albumId,
             explicit = explicit,

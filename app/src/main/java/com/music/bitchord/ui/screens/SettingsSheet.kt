@@ -2292,6 +2292,7 @@ fun SettingsScreen(
                         value = uploadArtist,
                         onValueChange = { uploadArtist = it },
                         label = { Text(stringResource(R.string.upload_artist_name)) },
+                        supportingText = { Text(stringResource(R.string.upload_artists_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -2471,29 +2472,43 @@ fun SettingsScreen(
                         uploadError = null
                         uploadScope.launch {
                             runCatching {
-                                val artistName = uploadArtist.trim()
-                                val artistId = when {
-                                    artistName.isBlank() -> null
-                                    uploadLinkArtist -> {
-                                        val matched = runCatching {
-                                            com.music.bitchord.data.YtMusicRepository
-                                                .search(
-                                                    artistName,
-                                                    com.music.bitchord.data.model.SearchFilter.ARTISTS,
-                                                ).getOrNull()
-                                        }.getOrNull()
-                                        matched
-                                            ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
-                                            ?.firstOrNull {
-                                                it.item.title.equals(artistName, ignoreCase = true)
-                                            }
-                                            ?.item?.browseId
-                                            ?: com.music.bitchord.data.personal.PersonalSongsStore
+                                // Comma-separated credits, each linked the
+                                // same way: real page when matched, else the
+                                // local artist page for that name.
+                                val artistNames = uploadArtist.split(',')
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .distinctBy { it.lowercase() }
+                                val credits = artistNames.map { artistName ->
+                                    val browseId = when {
+                                        !uploadLinkArtist ->
+                                            com.music.bitchord.data.personal.PersonalSongsStore
                                                 .localArtistPageId(artistName)
+                                        else -> {
+                                            val matched = runCatching {
+                                                com.music.bitchord.data.YtMusicRepository
+                                                    .search(
+                                                        artistName,
+                                                        com.music.bitchord.data.model.SearchFilter.ARTISTS,
+                                                    ).getOrNull()
+                                            }.getOrNull()
+                                            matched
+                                                ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
+                                                ?.firstOrNull {
+                                                    it.item.title.equals(artistName, ignoreCase = true)
+                                                }
+                                                ?.item?.browseId
+                                                ?: com.music.bitchord.data.personal.PersonalSongsStore
+                                                    .localArtistPageId(artistName)
+                                        }
                                     }
-                                    else -> com.music.bitchord.data.personal.PersonalSongsStore
-                                        .localArtistPageId(artistName)
+                                    com.music.bitchord.data.personal.PersonalSongsStore.Credit(
+                                        artistName,
+                                        browseId,
+                                    )
                                 }
+                                val artistName = credits.joinToString(", ") { it.name }
+                                val artistId = credits.firstOrNull()?.browseId
                                 val albumName = uploadAlbum.trim()
                                 val albumId = when {
                                     albumName.isBlank() -> null
@@ -2529,6 +2544,7 @@ fun SettingsScreen(
                                     explicit = uploadExplicit,
                                     lyricsText = uploadLyricsText,
                                     stillUri = uploadStillUri,
+                                    credits = credits,
                                 )
                             }.fold(
                                 onSuccess = {
