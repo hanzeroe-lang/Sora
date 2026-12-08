@@ -551,7 +551,11 @@ data class HomeShelf(
 
 /** These shelves without their music videos, and without any shelf that leaves empty. */
 fun List<HomeShelf>.withoutVideos(): List<HomeShelf> = mapNotNull { shelf ->
-    if (shelf.layout == ShelfLayout.VIDEO) return@mapNotNull null
+    // Music videos are gone from the app, including shelves YouTube titles
+    // "New music videos" whose rows aren't all tagged as videos.
+    if (shelf.layout == ShelfLayout.VIDEO ||
+        shelf.title.contains("video", ignoreCase = true)
+    ) return@mapNotNull null
     val items = shelf.items.filterNot { it.isVideo }
     if (items.isEmpty()) null else shelf.copy(items = items)
 }

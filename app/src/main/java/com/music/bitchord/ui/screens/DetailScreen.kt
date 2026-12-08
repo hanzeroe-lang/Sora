@@ -161,6 +161,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.playingRowMatcher
+import com.music.bitchord.data.model.withoutVideos
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.DownloadedBadge
 import com.music.bitchord.ui.components.ExplicitSongTitle
@@ -850,8 +851,9 @@ fun DetailScreen(
                 }
             }
 
-            // Albums / Singles & EPs carousels (artist pages).
-            items(page.sections) { shelf ->
+            // Albums / Singles & EPs carousels (artist pages). Music-video
+            // shelves are gone from the app entirely.
+            items(page.sections.withoutVideos()) { shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                 val displayItems = remember(shelf.items) {
                     if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items
@@ -876,7 +878,7 @@ fun DetailScreen(
                                 palette = palette,
                                 onClick = { onSectionItemClick(item) },
                                 onLongPress = onSectionItemLongPress?.let { { it(item) } },
-                                modifier = Modifier.width(if (item.isVideo) VIDEO_CARD_WIDTH else SHELF_CARD_WIDTH),
+                                modifier = Modifier.width(SHELF_CARD_WIDTH),
                             )
                         }
                     }
@@ -2409,19 +2411,6 @@ private fun SectionCard(
     modifier: Modifier = Modifier.width(SHELF_CARD_WIDTH),
     onLongPress: (() -> Unit)? = null,
 ) {
-    // An artist's Videos shelf: widescreen, as on the web player.
-    if (item.isVideo) {
-        VideoShelfCard(
-            item = item,
-            onClick = onClick,
-            onLongPress = onLongPress,
-            modifier = modifier,
-            titleColor = palette.onBackground,
-            subtitleColor = palette.onBackgroundVariant,
-            placeholderColor = palette.elevated,
-        )
-        return
-    }
     Column(
         modifier = modifier
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
@@ -2479,7 +2468,10 @@ private fun ArtistShelfGridPage(
                 .fillMaxSize()
                 .padding(horizontal = PAGE_GUTTER),
         ) {
-            items(shelf.items, key = { it.browseId ?: it.videoId ?: it.title }) { item ->
+            items(
+                shelf.items.filterNot { it.isVideo },
+                key = { it.browseId ?: it.videoId ?: it.title },
+            ) { item ->
                 SectionCard(
                     item = item,
                     palette = palette,

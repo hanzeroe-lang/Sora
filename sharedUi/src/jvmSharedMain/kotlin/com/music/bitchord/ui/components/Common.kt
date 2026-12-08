@@ -174,8 +174,8 @@ fun Modifier.trackArtSize(height: Dp, isVideo: Boolean): Modifier =
 /**
  * The "Square video thumbnails" setting, as every surface that sizes a music
  * video reads it. Compose state rather than a flow so a plain read anywhere in
- * composition follows it, [trackArtSize] and [VIDEO_CARD_WIDTH][com.music.bitchord.ui.screens.VIDEO_CARD_WIDTH]
- * included, without each caller collecting it.
+ * composition follows it, [trackArtSize] included, without each caller
+ * collecting it.
  */
 object VideoThumbnails {
     var square by mutableStateOf(false)
