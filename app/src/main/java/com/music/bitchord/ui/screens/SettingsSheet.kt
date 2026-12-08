@@ -2196,6 +2196,7 @@ fun SettingsScreen(
         var uploadLinkArtist by remember { mutableStateOf(true) }
         var uploadLinkAlbum by remember { mutableStateOf(true) }
         var uploadExplicit by remember { mutableStateOf(false) }
+        var uploadQuality by remember { mutableStateOf("LOSSLESS") }
         var uploadLyricsText by remember { mutableStateOf("") }
         var uploadLyricsCandidates by remember {
             mutableStateOf<List<com.music.bitchord.data.lyrics.LrcLib.Candidate>>(emptyList())
@@ -2399,6 +2400,33 @@ fun SettingsScreen(
                             onCheckedChange = { uploadLinkAlbum = it },
                         )
                     }
+                    Text(
+                        stringResource(R.string.upload_quality),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    listOf(
+                        "HIRES" to R.string.upload_quality_hires,
+                        "DOLBY_ATMOS" to R.string.upload_quality_dolby,
+                        "LOSSLESS" to R.string.upload_quality_lossless,
+                        "HIGH" to R.string.upload_quality_high,
+                    ).forEach { (value, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { uploadQuality = value }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = uploadQuality == value,
+                                onClick = { uploadQuality = value },
+                            )
+                            Text(
+                                stringResource(label),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.upload_explicit),
@@ -2542,6 +2570,7 @@ fun SettingsScreen(
                                     albumName = albumName,
                                     albumId = albumId,
                                     explicit = uploadExplicit,
+                                    quality = uploadQuality,
                                     lyricsText = uploadLyricsText,
                                     stillUri = uploadStillUri,
                                     credits = credits,
@@ -2557,6 +2586,7 @@ fun SettingsScreen(
                                     uploadCoverUri = null
                                     uploadStillUri = null
                                     uploadExplicit = false
+                                    uploadQuality = "LOSSLESS"
                                     uploadLyricsText = ""
                                     uploadLyricsCandidates = emptyList()
                                     uploadLyricsSearched = false

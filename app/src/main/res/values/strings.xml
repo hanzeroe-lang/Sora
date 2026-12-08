@@ -410,6 +410,11 @@
     <string name="uploading">Uploading…</string>
     <string name="upload_failed">Upload failed. Please try again.</string>
     <string name="upload_explicit">Explicit</string>
+    <string name="upload_quality">Quality</string>
+    <string name="upload_quality_hires">Hi-Res Lossless</string>
+    <string name="upload_quality_dolby">Dolby Atmos</string>
+    <string name="upload_quality_lossless">Lossless</string>
+    <string name="upload_quality_high">High</string>
     <string name="upload_lyrics_search">Search lyrics for this song</string>
     <string name="upload_lyrics_paste">…or paste your own lyrics</string>
     <string name="upload_lyrics_searching">Searching lyrics…</string>

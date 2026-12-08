@@ -52,6 +52,8 @@ object TrackMatcher {
         val isExplicit: Boolean? = null,
         /** Music-video timing includes visual intros/outros that catalogue audio omits. */
         val isVideo: Boolean = false,
+        /** The listener's own upload: its file is the source, never substituted. */
+        val isPersonal: Boolean = false,
     )
 
     fun targetOf(song: Song) = Target(
@@ -61,6 +63,7 @@ object TrackMatcher {
         song.albumName,
         song.isExplicit,
         song.isVideo,
+        song.videoId.startsWith("personal:"),
     )
 
     // ── Asking ──────────────────────────────────────────────────────────────

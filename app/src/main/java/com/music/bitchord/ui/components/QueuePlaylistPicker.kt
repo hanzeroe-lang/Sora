@@ -89,9 +89,15 @@ fun QueuePlaylistPicker(
     val ytPlaylists = viewModel.playlists.collectAsState().value
     val choices = if (merged) {
         ytPlaylists.map { playlist ->
-            if (playlist.thumbnailUrl.isNullOrBlank()) {
-                val cover = com.music.bitchord.data.personal.PersonalSongsStore
-                    .attachedSongs(playlist.browseId).firstOrNull()?.thumbnailUrl
+            val attached = com.music.bitchord.data.personal.PersonalSongsStore
+                .attachedSongs(playlist.browseId)
+            val serverCount = Regex("""(\d+)\s+songs?""")
+                .find(playlist.subtitle)?.groupValues?.get(1)?.toIntOrNull()
+            val uploadInFirstFour = attached.isNotEmpty() &&
+                (serverCount == null || serverCount < 4)
+            if (attached.isNotEmpty() &&
+                (playlist.thumbnailUrl.isNullOrBlank() || uploadInFirstFour)) {
+                val cover = attached.firstOrNull()?.thumbnailUrl
                 if (cover != null) playlist.copy(thumbnailUrl = cover) else playlist
             } else {
                 playlist

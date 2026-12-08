@@ -286,8 +286,9 @@ object SourceResolver {
     suspend fun substituteForYouTube(target: TrackMatcher.Target): SourceStream? {
         // Video rows always use YouTube's own stream unless the listener
         // explicitly converts the current item in the player. A module match
-        // is another recording and can be a wrong song altogether.
-        if (target.title.isBlank() || target.isVideo) return null
+        // is another recording and can be a wrong song altogether. An upload
+        // likewise plays its own file: there is nothing to substitute.
+        if (target.title.isBlank() || target.isVideo || target.isPersonal) return null
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()

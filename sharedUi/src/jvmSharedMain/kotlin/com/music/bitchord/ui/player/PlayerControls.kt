@@ -431,6 +431,10 @@ internal fun PlaybackQualityLabel(
         stillRacing = song.videoId in racingLossless,
         losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
         nerdStats = nerdStats,
+        // An upload's chosen quality is what the badge says, full stop.
+        presetQuality = song.sourceQuality?.takeIf {
+            it in setOf("HIRES", "DOLBY_ATMOS", "LOSSLESS", "HIGH")
+        },
         modifier = modifier,
     )
 }
@@ -2377,7 +2381,39 @@ private fun LosslessOrStats(
     losslessRequested: Boolean,
     nerdStats: NerdStats.Snapshot?,
     modifier: Modifier = Modifier,
+    presetQuality: String? = null,
 ) {
+    // A quality picked at upload outranks anything measured: it is the
+    // listener's own statement about their file.
+    when (presetQuality) {
+        "HIRES" -> LosslessLabel(
+            text = stringResource(Res.string.hi_res_lossless),
+            iconPainter = painterResource(Res.drawable.ic_lossless),
+            animated = true,
+            modifier = modifier,
+        )
+        "DOLBY_ATMOS" -> LosslessLabel(
+            text = "Dolby Atmos",
+            animated = true,
+            iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
+            modifier = modifier,
+        )
+        "LOSSLESS" -> LosslessLabel(
+            text = stringResource(Res.string.lossless),
+            iconPainter = painterResource(Res.drawable.ic_lossless),
+            animated = true,
+            modifier = modifier,
+        )
+        "HIGH" -> LosslessLabel(
+            text = stringResource(Res.string.high_quality),
+            animated = false,
+            iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
+            iconSize = 13.dp,
+            modifier = modifier,
+        )
+        else -> Unit
+    }
+    if (presetQuality != null) return
     when {
         // Still resolving — either the player itself is buffering, or a
         // module is still racing YouTube for this track in the background

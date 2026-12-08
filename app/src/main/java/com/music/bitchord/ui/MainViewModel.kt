@@ -2248,14 +2248,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             .distinctBy { it.videoId },
                         // A playlist seeded from uploads has no cover of its
                         // own on YouTube's side: its first upload's cover is.
+                        // When the upload sits within the first four songs,
+                        // it is part of the cover grid too — YouTube's own
+                        // collage knows nothing about it, so it gives way.
                         shelves = page.shelves.map { shelf ->
                             shelf.copy(
                                 items = shelf.items.map { item ->
                                     val browseId = item.browseId
-                                    if (item.thumbnailUrl.isNullOrBlank() && browseId != null) {
-                                        val cover = PersonalSongsStore
-                                            .attachedSongs(browseId)
-                                            .firstOrNull()?.thumbnailUrl
+                                    val attached = browseId?.let {
+                                        PersonalSongsStore.attachedSongs(it)
+                                    }.orEmpty()
+                                    val serverCount = Regex("""(\d+)\s+songs?""")
+                                        .find(item.subtitle)?.groupValues?.get(1)?.toIntOrNull()
+                                    val uploadInFirstFour = attached.isNotEmpty() &&
+                                        (serverCount == null || serverCount < 4)
+                                    if (browseId != null && attached.isNotEmpty() &&
+                                        (item.thumbnailUrl.isNullOrBlank() || uploadInFirstFour)) {
+                                        val cover = attached.firstOrNull()?.thumbnailUrl
                                         if (cover != null) item.copy(thumbnailUrl = cover) else item
                                     } else {
                                         item
@@ -3215,6 +3224,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             val withMine = (mine + page.songs +
                                 PersonalSongsStore.attachedSongs(browseId))
                                 .distinctBy { it.videoId }
+                            // A short playlist's cover is its first song's
+                            // sleeve — uploads included, ahead of whatever
+                            // placeholder YouTube handed back for it.
+                            if (withMine.size < 4) {
+                                withMine.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+                                    ?.let { artwork = it.thumbnailUrl }
+                            }
                             if (withMine.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {

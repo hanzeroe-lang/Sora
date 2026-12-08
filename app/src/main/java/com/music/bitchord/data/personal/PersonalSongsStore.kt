@@ -54,6 +54,8 @@ object PersonalSongsStore {
         val albumName: String?,
         val albumId: String? = null,
         val explicit: Boolean = false,
+        /** The quality the listener picked at upload, badge and all. */
+        val quality: String? = null,
         val lyricsText: String? = null,
         val coverIsVideo: Boolean = false,
         val posterFile: String? = null,
@@ -183,6 +185,8 @@ object PersonalSongsStore {
                         albumId = obj.optString("albumId", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         explicit = obj.optBoolean("explicit", false),
+                        quality = obj.optString("quality", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
                         lyricsText = obj.optString("lyricsText", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         coverIsVideo = obj.optBoolean("coverIsVideo", false),
@@ -224,6 +228,7 @@ object PersonalSongsStore {
                         .put("albumName", record.albumName)
                         .put("albumId", record.albumId)
                         .put("explicit", record.explicit)
+                        .put("quality", record.quality)
                         .put("lyricsText", record.lyricsText)
                         .put("coverIsVideo", record.coverIsVideo)
                         .put("posterFile", record.posterFile)
@@ -256,6 +261,8 @@ object PersonalSongsStore {
             albumId = record.albumId,
             albumName = record.albumName,
             isExplicit = if (record.explicit) true else null,
+            sourceQuality = record.quality,
+            sourceHiRes = record.quality == "HIRES",
             localUri = Uri.fromFile(audio).toString(),
             localPath = audio.absolutePath,
             localDateAddedSeconds = record.addedAtEpochMs / 1000,
@@ -346,6 +353,7 @@ object PersonalSongsStore {
         albumName: String?,
         albumId: String? = null,
         explicit: Boolean = false,
+        quality: String? = null,
         lyricsText: String? = null,
         stillUri: Uri? = null,
         credits: List<Credit> = emptyList(),
@@ -395,6 +403,7 @@ object PersonalSongsStore {
             albumName = albumName?.trim()?.takeIf { it.isNotBlank() },
             albumId = albumId,
             explicit = explicit,
+            quality = quality?.takeIf { it.isNotBlank() },
             lyricsText = lyricsText?.trim()?.takeIf { it.isNotBlank() },
             coverIsVideo = coverIsVideo,
             posterFile = posterFile?.name,

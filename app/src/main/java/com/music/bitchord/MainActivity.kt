@@ -3501,54 +3501,13 @@ private fun BitChordApp(
                                 // Swipe left takes the song out of this
                                 // playlist — the same removals its menu
                                 // offers, for the pages that can be edited.
-                                onRemoveSongFromPage = run {
-                                    val browseId = page.browseId
-                                    val removable =
-                                        viewModel.editablePlaylist(browseId) != null ||
-                                            OfflinePlaylists.isOfflinePlaylist(browseId) ||
-                                            browseId == YtMusicRepository.LIKED_MUSIC ||
-                                            localPlaylists.any { it.browseId == browseId } ||
-                                            com.music.bitchord.data.personal.PersonalSongsStore
-                                                .attachedSongs(browseId).isNotEmpty()
-                                    if (removable) {
-                                        { song: Song ->
-                                            when {
-                                                browseId == YtMusicRepository.LIKED_MUSIC &&
-                                                    song.localUri != null -> {
-                                                    OfflinePlaylists.remove(
-                                                        OfflinePlaylists.PREFIX +
-                                                            OfflinePlaylists.LIKED_ID,
-                                                        song,
-                                                    )
-                                                    viewModel.dropFromOpenDetail(
-                                                        browseId,
-                                                        song.videoId,
-                                                    )
-                                                }
-                                                browseId == YtMusicRepository.LIKED_MUSIC ->
-                                                    viewModel.setLike(
-                                                        song.videoId,
-                                                        LikeStatus.INDIFFERENT,
-                                                    )
-                                                com.music.bitchord.data.personal.PersonalSongsStore
-                                                    .isAttached(browseId, song.videoId) ->
-                                                    viewModel.removeFromPlaylist(browseId, song)
-                                                OfflinePlaylists.isOfflinePlaylist(browseId) -> {
-                                                    OfflinePlaylists.remove(browseId, song)
-                                                    viewModel.reloadLocalDetail(browseId)
-                                                }
-                                                localPlaylists.any { it.browseId == browseId } -> {
-                                                    com.music.bitchord.data.spotify.LocalPlaylistStore
-                                                        .removeSong(browseId, song)
-                                                    viewModel.reloadLocalDetail(browseId)
-                                                }
-                                                else -> viewModel.removeFromPlaylist(browseId, song)
-                                            }
-                                        }
-                                    } else {
-                                        null
-                                    }
-                                },
+                                onRemoveSongFromPage = pageRemoveAction(
+                                    browseId = page.browseId,
+                                    viewModel = viewModel,
+                                    localBrowseIds = remember(localPlaylists) {
+                                        localPlaylists.map { it.browseId }.toSet()
+                                    },
+                                ),
                                 onPlay = { songs ->
                                     if (songs.isNotEmpty()) {
                                         // Play is the release in order, so a shuffle left on
@@ -3852,16 +3811,30 @@ private fun BitChordApp(
                                     // must not update its timestamp and push it to the top.
                                     when (entity.entityType) {
                                         EntityType.TRACK -> {
-                                            // Play the track by its video id
-                                            playRadio(
-                                                com.music.bitchord.data.model.Song(
-                                                    videoId = entity.id,
-                                                    title = entity.title,
-                                                    artist = entity.subtitle,
-                                                    thumbnailUrl = entity.artworkUrl,
-                                                ),
-                                                QueueSource(entity.title, PlaybackSourceType.SEARCH),
-                                            )
+                                            val personal = com.music.bitchord.data.personal
+                                                .PersonalSongsStore.songById(entity.id)
+                                            if (personal != null) {
+                                                // The history row only kept the id; the
+                                                // upload itself carries the file, its
+                                                // cover and its credits. Playing the
+                                                // bare id sent a YouTube lookup after a
+                                                // "personal:…" id that looped forever.
+                                                val activeController = controller
+                                                scope.launch {
+                                                    activeController?.playSongs(listOf(personal), 0)
+                                                }
+                                            } else {
+                                                // Play the track by its video id
+                                                playRadio(
+                                                    com.music.bitchord.data.model.Song(
+                                                        videoId = entity.id,
+                                                        title = entity.title,
+                                                        artist = entity.subtitle,
+                                                        thumbnailUrl = entity.artworkUrl,
+                                                    ),
+                                                    QueueSource(entity.title, PlaybackSourceType.SEARCH),
+                                                )
+                                            }
                                         }
                                         EntityType.ALBUM, EntityType.ARTIST, EntityType.PLAYLIST, EntityType.OTHER -> {
                                             viewModel.openDetail(
@@ -4484,8 +4457,6 @@ private fun BitChordApp(
                 }
 
                 val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
-                val onSearchTab = selectedTab == TAB_SEARCH && route == null &&
-                    detail == null && selectedMoodGenre == null
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -4495,9 +4466,10 @@ private fun BitChordApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    // On other tabs the glass bar owns the player as its
-                    // accessory, so it can fold into the tab row on scroll.
-                    if (!glassActive || onSearchTab) player.song?.let { song ->
+                    // The same mini player as every other tab: docked in the
+                    // glass bar, or slim above the floating bar when glass
+                    // is off. Search is no exception.
+                    if (!glassActive) player.song?.let { song ->
                         SlimMiniPlayer(
                             song = song,
                             isPlaying = player.isPlaying,
@@ -4531,7 +4503,7 @@ private fun BitChordApp(
                         onTabSelected = onTabSelected,
                         onActiveTabTap = onActiveTabTap,
                         scrollConnection = navBarScroll,
-                        song = if (glassActive && !onSearchTab) player.song else null,
+                        song = if (glassActive) player.song else null,
                         isPlaying = player.isPlaying,
                         isLoading = playPauseBusy,
                         animationsActive = !showNowPlaying,
@@ -5353,17 +5325,7 @@ private fun BitChordApp(
                 }
             }
             val deviceIds = remember(deviceChoices) { deviceChoices.map { it.playlistId }.toSet() }
-            val ytChoices = remember(playlists) {
-                playlists.map { playlist ->
-                    if (playlist.thumbnailUrl.isNullOrBlank()) {
-                        val cover = com.music.bitchord.data.personal.PersonalSongsStore
-                            .attachedSongs(playlist.browseId).firstOrNull()?.thumbnailUrl
-                        if (cover != null) playlist.copy(thumbnailUrl = cover) else playlist
-                    } else {
-                        playlist
-                    }
-                }
-            }
+            val ytChoices = remember(playlists) { playlists.withUploadCovers() }
             PlaylistPickerSheet(
                 playlists = ytChoices + deviceChoices,
                 loading = playlistsLoading,
@@ -6807,6 +6769,69 @@ private object PlayerSheetShape : Shape {
         Outline.Rectangle(Rect(0f, -size.height, size.width, size.height))
 }
 
+/**
+ * Playlists with uploads filed under them wear the upload's cover when it
+ * sits within the first four songs — YouTube's own collage knows nothing
+ * about it, so it gives way. Kept out of [BitChordApp] (which is near the
+ * JVM method-size limit) like [pageRemoveAction].
+ */
+private fun List<UserPlaylist>.withUploadCovers(): List<UserPlaylist> = map { playlist ->
+    val attached = com.music.bitchord.data.personal.PersonalSongsStore
+        .attachedSongs(playlist.browseId)
+    val serverCount = Regex("""(\d+)\s+songs?""")
+        .find(playlist.subtitle)?.groupValues?.get(1)?.toIntOrNull()
+    val uploadInFirstFour = attached.isNotEmpty() &&
+        (serverCount == null || serverCount < 4)
+    if (attached.isNotEmpty() &&
+        (playlist.thumbnailUrl.isNullOrBlank() || uploadInFirstFour)) {
+        val cover = attached.firstOrNull()?.thumbnailUrl
+        if (cover != null) playlist.copy(thumbnailUrl = cover) else playlist
+    } else {
+        playlist
+    }
+}
+
+/** Swipe-left removal for a page's songs, where the page can be edited. */
+private fun pageRemoveAction(
+    browseId: String,
+    viewModel: MainViewModel,
+    localBrowseIds: Set<String>,
+): ((Song) -> Unit)? {
+    val removable = viewModel.editablePlaylist(browseId) != null ||
+        OfflinePlaylists.isOfflinePlaylist(browseId) ||
+        browseId == YtMusicRepository.LIKED_MUSIC ||
+        browseId in localBrowseIds ||
+        com.music.bitchord.data.personal.PersonalSongsStore
+            .attachedSongs(browseId).isNotEmpty()
+    if (!removable) return null
+    return { song: Song ->
+        when {
+            browseId == YtMusicRepository.LIKED_MUSIC && song.localUri != null -> {
+                OfflinePlaylists.remove(
+                    OfflinePlaylists.PREFIX + OfflinePlaylists.LIKED_ID,
+                    song,
+                )
+                viewModel.dropFromOpenDetail(browseId, song.videoId)
+            }
+            browseId == YtMusicRepository.LIKED_MUSIC ->
+                viewModel.setLike(song.videoId, LikeStatus.INDIFFERENT)
+            com.music.bitchord.data.personal.PersonalSongsStore
+                .isAttached(browseId, song.videoId) ->
+                viewModel.removeFromPlaylist(browseId, song)
+            OfflinePlaylists.isOfflinePlaylist(browseId) -> {
+                OfflinePlaylists.remove(browseId, song)
+                viewModel.reloadLocalDetail(browseId)
+            }
+            browseId in localBrowseIds -> {
+                com.music.bitchord.data.spotify.LocalPlaylistStore
+                    .removeSong(browseId, song)
+                viewModel.reloadLocalDetail(browseId)
+            }
+            else -> viewModel.removeFromPlaylist(browseId, song)
+        }
+    }
+}
+
 @Composable
 private fun NavBarSwitch(
     glassActive: Boolean,
@@ -6838,8 +6863,8 @@ private fun NavBarSwitch(
             selectedIndex = selectedIndex,
             onTabSelected = onTabSelected,
             scrollConnection = scrollConnection,
-            // The song is docked here off Search, so the bar can fold it into
-            // the tab row on scroll; on Search the slim player above owns it.
+            // The song is docked here, so the bar can fold it into the tab
+            // row on scroll — the same mini player on every tab, Search included.
             song = song,
             isPlaying = isPlaying,
             isLoading = isLoading,

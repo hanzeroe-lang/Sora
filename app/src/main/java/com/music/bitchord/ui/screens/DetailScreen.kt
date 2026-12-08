@@ -1085,7 +1085,9 @@ private fun ReleaseHeader(
                 onState = { artFailed = it is AsyncImagePainter.State.Error },
                 modifier = Modifier.matchParentSize(),
             )
-            if (likedCover) {
+            // The heart cover only where YouTube gave the page its own cover;
+            // over a first-song sleeve (an upload's, say) it would bury it.
+            if (likedCover && page.thumbnailUrl != null) {
                 Image(
                     painter = painterResource(R.drawable.liked_songs),
                     contentDescription = null,
