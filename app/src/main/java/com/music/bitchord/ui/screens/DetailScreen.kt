@@ -309,6 +309,11 @@ fun DetailScreen(
     onSongClick: (List<Song>, Int) -> Unit,
     onSongLongPress: (Song) -> Unit,
     onSongSwipe: (Song) -> Unit,
+    /**
+     * Swipe-left removal for this page's own songs, where the page can be
+     * edited. Null on pages that only ever queue.
+     */
+    onRemoveSongFromPage: ((Song) -> Unit)? = null,
     onShuffle: (List<Song>) -> Unit,
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
@@ -796,6 +801,9 @@ fun DetailScreen(
                             },
                             onLongPress = { onSongLongPress(song) },
                             onSwipeToQueue = { onSongSwipe(song) },
+                            onSwipeToRemove = onRemoveSongFromPage?.let { remove ->
+                                { remove(song) }
+                            },
                             rowBackground = Color.Transparent,
                             // The track's place on the release, not its place in
                             // what the filter — or a sort — left standing.

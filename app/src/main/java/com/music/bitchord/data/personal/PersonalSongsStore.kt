@@ -53,6 +53,7 @@ object PersonalSongsStore {
         val lyricsText: String? = null,
         val coverIsVideo: Boolean = false,
         val posterFile: String? = null,
+        val stillFile: String? = null,
         val audioFile: String,
         val coverFile: String?,
         val durationMs: Long,
@@ -163,6 +164,8 @@ object PersonalSongsStore {
                         coverIsVideo = obj.optBoolean("coverIsVideo", false),
                         posterFile = obj.optString("posterFile", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
+                        stillFile = obj.optString("stillFile", null)
+                            .takeIf { !it.isNullOrBlank() && it != "null" },
                         audioFile = obj.getString("audioFile"),
                         coverFile = obj.optString("coverFile", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
@@ -192,6 +195,7 @@ object PersonalSongsStore {
                         .put("lyricsText", record.lyricsText)
                         .put("coverIsVideo", record.coverIsVideo)
                         .put("posterFile", record.posterFile)
+                        .put("stillFile", record.stillFile)
                         .put("audioFile", record.audioFile)
                         .put("coverFile", record.coverFile)
                         .put("durationMs", record.durationMs)
@@ -259,6 +263,9 @@ object PersonalSongsStore {
         }
 
     private fun coverFileFor(record: Record): File? = when {
+        // The still the listener picked is what lists and pickers draw; the
+        // animated cover itself only plays in the player.
+        record.stillFile != null -> File(dir, record.stillFile)
         record.coverIsVideo -> record.posterFile?.let { File(dir, it) }
             ?: record.coverFile?.let { File(dir, it) }
         else -> record.coverFile?.let { File(dir, it) }
@@ -304,6 +311,7 @@ object PersonalSongsStore {
         albumId: String? = null,
         explicit: Boolean = false,
         lyricsText: String? = null,
+        stillUri: Uri? = null,
     ): Song = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val audioExt = extensionOf(context, audioUri, "audio")
@@ -329,6 +337,14 @@ object PersonalSongsStore {
         } else {
             null
         }
+        val stillFile = stillUri?.let { uri ->
+            val ext = extensionOf(context, uri, "jpg")
+            val file = File(dir, "$id-still.$ext")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            file
+        }
 
         val durationMs = probeDuration(audioFile)
         val record = Record(
@@ -342,6 +358,7 @@ object PersonalSongsStore {
             lyricsText = lyricsText?.trim()?.takeIf { it.isNotBlank() },
             coverIsVideo = coverIsVideo,
             posterFile = posterFile?.name,
+            stillFile = stillFile?.name,
             audioFile = audioFile.name,
             coverFile = coverFile?.name,
             durationMs = durationMs,
@@ -359,6 +376,7 @@ object PersonalSongsStore {
         runCatching { File(dir, record.audioFile).delete() }
         record.coverFile?.let { runCatching { File(dir, it).delete() } }
         record.posterFile?.let { runCatching { File(dir, it).delete() } }
+        record.stillFile?.let { runCatching { File(dir, it).delete() } }
         _records.value = _records.value.filterNot { it.id == id }
         _attachments.value = _attachments.value.mapValues { (_, ids) ->
             ids.filterNot { it == song.videoId }
@@ -371,6 +389,9 @@ object PersonalSongsStore {
     private fun extensionOf(context: Context, uri: Uri, fallback: String): String {
         val mime = context.contentResolver.getType(uri).orEmpty()
         val fromMime = when {
+            mime.startsWith("video/webm") -> "webm"
+            mime.startsWith("video/quicktime") -> "mov"
+            mime.startsWith("video/") -> "mp4"
             mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
             mime.contains("ogg") || mime.contains("opus") -> "ogg"
             mime.contains("wav") -> "wav"

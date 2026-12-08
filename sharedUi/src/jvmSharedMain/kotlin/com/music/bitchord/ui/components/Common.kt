@@ -282,6 +282,12 @@ fun SongRow(
     onMore: (() -> Unit)? = null,
     onSwipeToQueue: (() -> Unit)? = null,
     /**
+     * Swipe left to remove: on a playlist's own rows, left is taking the
+     * song out of the playlist rather than queueing it. Null keeps both
+     * directions queueing, as on every other list.
+     */
+    onSwipeToRemove: (() -> Unit)? = null,
+    /**
      * What the row paints over the swipe reveal as it slides back.
      *
      * It has to be the colour of the page the row is *on*, not the theme's
@@ -337,6 +343,7 @@ fun SongRow(
 ) {
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,
+        onSwipeToRemove = onSwipeToRemove,
         modifier = modifier,
     ) {
         SongRowContent(
@@ -344,7 +351,11 @@ fun SongRow(
             onClick = onClick,
             onLongPress = onLongPress,
             onMore = onMore ?: onLongPress,
-            modifier = if (onSwipeToQueue != null) Modifier.background(rowBackground) else modifier,
+            modifier = if (onSwipeToQueue != null || onSwipeToRemove != null) {
+                Modifier.background(rowBackground)
+            } else {
+                modifier
+            },
             trackNumber = trackNumber,
             subtitleColor = subtitleColor,
             downloadedTint = downloadedTint,
@@ -369,9 +380,10 @@ fun SongRow(
 fun SwipeToQueueBox(
     onSwipeToQueue: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onSwipeToRemove: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (onSwipeToQueue == null) {
+    if (onSwipeToQueue == null && onSwipeToRemove == null) {
         content()
         return
     }
@@ -381,15 +393,23 @@ fun SwipeToQueueBox(
     var boxWidth by remember { mutableFloatStateOf(0f) }
 
     val currentOnSwipeToQueue by rememberUpdatedState(onSwipeToQueue)
+    val currentOnSwipeToRemove by rememberUpdatedState(onSwipeToRemove)
 
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value != SwipeToDismissBoxValue.Settled && currentOnSwipeToQueue != null) {
+            if (value != SwipeToDismissBoxValue.Settled) {
                 val offset = try { swipeStateHolder.value?.requireOffset() ?: 0f } catch (e: Exception) { 0f }
-                // Only queue if the physical drag reached half the box width, ignoring short accidental flings.
+                // Only act if the physical drag reached half the box width, ignoring short accidental flings.
                 if (abs(offset) >= boxWidth * 0.45f) {
                     haptics.play(Haptic.Select)
-                    currentOnSwipeToQueue?.invoke()
+                    // Left takes the song out where the page allows it;
+                    // everywhere else both directions queue, as before.
+                    val remove = currentOnSwipeToRemove
+                    if (value == SwipeToDismissBoxValue.EndToStart && remove != null) {
+                        remove.invoke()
+                    } else {
+                        currentOnSwipeToQueue?.invoke()
+                    }
                 }
             }
             false // never actually dismiss; snap back
@@ -425,7 +445,7 @@ fun SwipeToQueueBox(
     SwipeToDismissBox(
         state = swipeState,
         modifier = modifier.onSizeChanged { boxWidth = it.width.toFloat() },
-        backgroundContent = { QueueSwipeBackground(swipeState) },
+        backgroundContent = { QueueSwipeBackground(swipeState, onSwipeToRemove != null) },
     ) {
         content()
     }
@@ -433,30 +453,46 @@ fun SwipeToQueueBox(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState) {
+private fun QueueSwipeBackground(swipeState: SwipeToDismissBoxState, removeEnabled: Boolean) {
     val playNext by AppUi.host.swipeToPlayNext.collectAsStateWithLifecycle()
+    val offset = try { swipeState.requireOffset() } catch (e: Exception) { 0f }
+    val removing = removeEnabled && offset < 0f
     Row(
         modifier = Modifier
             .fillMaxSize()
             .drawWithContent {
-                val offset = try { swipeState.requireOffset() } catch (e: Exception) { 0f }
-                if (offset > 0f) {
-                    clipRect(left = 0f, top = 0f, right = offset, bottom = size.height) {
+                val current = try { swipeState.requireOffset() } catch (e: Exception) { 0f }
+                if (current > 0f) {
+                    clipRect(left = 0f, top = 0f, right = current, bottom = size.height) {
                         this@drawWithContent.drawContent()
                     }
-                } else if (offset < 0f) {
-                    clipRect(left = size.width + offset, top = 0f, right = size.width, bottom = size.height) {
+                } else if (current < 0f) {
+                    clipRect(left = size.width + current, top = 0f, right = size.width, bottom = size.height) {
                         this@drawWithContent.drawContent()
                     }
                 }
             }
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+            .background(
+                if (removing) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.22f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                },
+            )
             .padding(horizontal = PAGE_GUTTER),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         QueueSwipeLabel(playNext)
-        QueueSwipeLabel(playNext)
+        if (removing) {
+            Text(
+                text = stringResource(Res.string.remove),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        } else {
+            QueueSwipeLabel(playNext)
+        }
     }
 }
 

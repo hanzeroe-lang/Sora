@@ -2192,6 +2192,7 @@ fun SettingsScreen(
         var uploadAudioUri by remember { mutableStateOf<Uri?>(null) }
         var uploadAudioName by remember { mutableStateOf("") }
         var uploadCoverUri by remember { mutableStateOf<Uri?>(null) }
+        var uploadStillUri by remember { mutableStateOf<Uri?>(null) }
         var uploadLinkArtist by remember { mutableStateOf(true) }
         var uploadLinkAlbum by remember { mutableStateOf(true) }
         var uploadExplicit by remember { mutableStateOf(false) }
@@ -2242,6 +2243,9 @@ fun SettingsScreen(
         val coverPicker = rememberLauncherForActivityResult(
             ActivityResultContracts.OpenDocument(),
         ) { uri -> uploadCoverUri = uri }
+        val stillPicker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> uploadStillUri = uri }
 
         AlertDialog(
             onDismissRequest = { if (!uploadBusy) showUploadDialog = false },
@@ -2271,6 +2275,12 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    TextButton(onClick = { stillPicker.launch(arrayOf("image/*")) }) {
+                        Text(
+                            uploadStillUri?.let { displayName(it) }
+                                ?: stringResource(R.string.upload_choose_still),
+                        )
+                    }
                     OutlinedTextField(
                         value = uploadTitle,
                         onValueChange = { uploadTitle = it },
@@ -2518,6 +2528,7 @@ fun SettingsScreen(
                                     albumId = albumId,
                                     explicit = uploadExplicit,
                                     lyricsText = uploadLyricsText,
+                                    stillUri = uploadStillUri,
                                 )
                             }.fold(
                                 onSuccess = {
@@ -2528,6 +2539,7 @@ fun SettingsScreen(
                                     uploadAudioUri = null
                                     uploadAudioName = ""
                                     uploadCoverUri = null
+                                    uploadStillUri = null
                                     uploadExplicit = false
                                     uploadLyricsText = ""
                                     uploadLyricsCandidates = emptyList()

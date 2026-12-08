@@ -3498,6 +3498,39 @@ private fun BitChordApp(
                                 onSongClick = ::playDetailSongs,
                                 onSongLongPress = { openSongMenu(withAlbum(it)) },
                                 onSongSwipe = { onSongSwipe(withAlbum(it)) },
+                                // Swipe left takes the song out of this
+                                // playlist — the same removals its menu
+                                // offers, for the pages that can be edited.
+                                onRemoveSongFromPage = run {
+                                    val browseId = page.browseId
+                                    val removable =
+                                        viewModel.editablePlaylist(browseId) != null ||
+                                            OfflinePlaylists.isOfflinePlaylist(browseId) ||
+                                            localPlaylists.any { it.browseId == browseId } ||
+                                            com.music.bitchord.data.personal.PersonalSongsStore
+                                                .attachedSongs(browseId).isNotEmpty()
+                                    if (removable) {
+                                        { song: Song ->
+                                            when {
+                                                com.music.bitchord.data.personal.PersonalSongsStore
+                                                    .isAttached(browseId, song.videoId) ->
+                                                    viewModel.removeFromPlaylist(browseId, song)
+                                                OfflinePlaylists.isOfflinePlaylist(browseId) -> {
+                                                    OfflinePlaylists.remove(browseId, song)
+                                                    viewModel.reloadLocalDetail(browseId)
+                                                }
+                                                localPlaylists.any { it.browseId == browseId } -> {
+                                                    com.music.bitchord.data.spotify.LocalPlaylistStore
+                                                        .removeSong(browseId, song)
+                                                    viewModel.reloadLocalDetail(browseId)
+                                                }
+                                                else -> viewModel.removeFromPlaylist(browseId, song)
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                },
                                 onPlay = { songs ->
                                     if (songs.isNotEmpty()) {
                                         // Play is the release in order, so a shuffle left on

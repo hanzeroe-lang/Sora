@@ -1091,15 +1091,19 @@ internal fun CircleGlyph(
     val iosStyle = LocalIosStylePlayerGlyphs.current
     val glyphSize = if (iosStyle) 20.dp else 26.dp
     // iOS action discs sit on whatever the cover puts behind them. Deepen the
-    // grey a little as that backdrop lightens, so the glyph always has an edge.
-    val backdropLight = ((LocalPlayerBackdropLuminance.current - 0.35f) / 0.65f).coerceIn(0f, 1f)
-    val discGrey = (0x8E - (backdropLight * 0x38).toInt()).coerceIn(0x56, 0x8E)
+    // grey a little as that backdrop lightens, and lift it a little as the
+    // backdrop darkens, so the glyph always has an edge against either.
+    val backdropLuminance = LocalPlayerBackdropLuminance.current
+    val backdropLight = ((backdropLuminance - 0.35f) / 0.65f).coerceIn(0f, 1f)
+    val backdropDark = ((0.35f - backdropLuminance) / 0.35f).coerceIn(0f, 1f)
+    val discGrey = (0x8E - (backdropLight * 0x38).toInt() + (backdropDark * 0x30).toInt())
+        .coerceIn(0x56, 0xBE)
     val discColor by animateColorAsState(
         targetValue = Color(
             discGrey / 255f,
             discGrey / 255f,
             (discGrey + 1) / 255f,
-            0.42f + backdropLight * 0.16f,
+            0.42f + backdropLight * 0.16f + backdropDark * 0.12f,
         ),
         animationSpec = tween(durationMillis = 220),
         label = "iosActionDisc",

@@ -1092,7 +1092,8 @@ internal fun mimeTypeOf(url: String): String? {
     val path = url.substringBefore('?').lowercase(Locale.ROOT)
     return when {
         path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
-        path.endsWith(".mp4") -> MimeTypes.VIDEO_MP4
+        path.endsWith(".mp4") || path.endsWith(".mov") || path.endsWith(".m4v") -> MimeTypes.VIDEO_MP4
+        path.endsWith(".webm") -> MimeTypes.VIDEO_WEBM
         else -> null
     }
 }
@@ -1101,7 +1102,16 @@ internal fun mimeTypeOf(url: String): String? {
 internal fun newCanvasDecoder(context: Context): ExoPlayer {
     val player = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
-            DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
+            // DefaultDataSource over the HTTP factory: remote clips still go
+            // through the cache, and a clip that is a file on this device —
+            // an uploaded animated cover — loads from disk instead of being
+            // handed to a data source that only speaks http.
+            DefaultMediaSourceFactory(
+                androidx.media3.datasource.DefaultDataSource.Factory(
+                    context,
+                    CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client)),
+                ),
+            ),
         )
         .build()
     try {
