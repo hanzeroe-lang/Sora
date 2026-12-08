@@ -4752,8 +4752,8 @@ private fun BitChordApp(
                 },
                 onAddToPlaylist = {
                     songActions = null
-                    if (song.localUri != null && (song.videoId.startsWith("content://") ||
-                        song.videoId.startsWith("file://") || song.videoId.startsWith("personal:"))) {
+                    if (song.localUri != null && !song.videoId.startsWith("personal:") &&
+                        (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
                         offlinePlaylistTarget = song
                     } else {
                         viewModel.loadPlaylists()
@@ -5236,14 +5236,62 @@ private fun BitChordApp(
                 playlistTarget = null
                 creatingPlaylist = false
             }
+            // An upload can go to any playlist: the YouTube ones are filed
+            // on this device under their browse id, the device ones hold the
+            // file itself. One list, both kinds, like any other song.
+            val personalTarget = target != null &&
+                com.music.bitchord.data.personal.PersonalSongsStore.isPersonal(target)
+            val deviceChoices = remember(offlinePlaylists, personalTarget) {
+                if (personalTarget) {
+                    offlinePlaylists.map { playlist ->
+                        UserPlaylist(
+                            playlistId = playlist.id,
+                            title = playlist.title,
+                            subtitle = context.resources.getQuantityString(
+                                R.plurals.song_count_plural,
+                                playlist.songs.size,
+                                playlist.songs.size,
+                            ),
+                            thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                                .takeUnless { playlist.isLiked },
+                        )
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            val deviceIds = remember(deviceChoices) { deviceChoices.map { it.playlistId }.toSet() }
             PlaylistPickerSheet(
-                playlists = playlists,
+                playlists = playlists + deviceChoices,
                 loading = playlistsLoading,
                 song = target,
                 startCreating = target == null,
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
+                        if (personalTarget) {
+                            val devicePicked = picked.filter { it.playlistId in deviceIds }
+                            val ytPicked = picked.filterNot { it.playlistId in deviceIds }
+                            val deviceResult = OfflinePlaylists.add(
+                                devicePicked.mapTo(HashSet()) { it.playlistId },
+                                listOf(song),
+                            )
+                            viewModel.addPersonalToPlaylists(ytPicked, listOf(song)) { added, alreadyThere, failed ->
+                                val totalAdded = added + deviceResult.added
+                                showQueueNotice(
+                                    when {
+                                        totalAdded > 1 -> context.resources.getQuantityString(
+                                            R.plurals.added_to_playlists_notice, totalAdded, totalAdded,
+                                        )
+                                        totalAdded == 1 -> context.getString(R.string.song_added_to_playlist)
+                                        alreadyThere + deviceResult.alreadyThere > 0 && failed == 0 ->
+                                            context.getString(R.string.song_already_in_playlist)
+                                        else -> context.getString(R.string.failed)
+                                    },
+                                )
+                            }
+                            return@let
+                        }
                         viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
                             // One line for the whole batch, saying the outcome
                             // that matters most: what went in, else that it was
@@ -5263,7 +5311,12 @@ private fun BitChordApp(
                     }
                 },
                 onCreate = { title, privacy ->
-                    viewModel.createPlaylist(title, privacy, target)
+                    if (personalTarget && target != null) {
+                        OfflinePlaylists.create(title, listOf(target))
+                        showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                    } else {
+                        viewModel.createPlaylist(title, privacy, target)
+                    }
                 },
             )
         }

@@ -33,6 +33,7 @@ object PersonalSongsStore {
 
     private const val PREF_NAME = "bitchord_personal_songs"
     private const val KEY_SONGS = "personal_songs_json"
+    private const val KEY_ATTACHMENTS = "personal_attachments_json"
     private const val DIR_NAME = "personal_songs"
 
     /** Folder word for local artist pages over these uploads. */
@@ -57,6 +58,15 @@ object PersonalSongsStore {
 
     private val _records = MutableStateFlow<List<Record>>(emptyList())
 
+    /**
+     * Uploads filed under a playlist that lives on YouTube, by that
+     * playlist's browse id: an upload has no video id YouTube could hold, so
+     * "added to this playlist" is kept here and merged into the page when it
+     * opens — it behaves like any other added song, on this device.
+     */
+    private val _attachments = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val attachments = _attachments
+
     /** Every upload as a song, newest first. */
     val songs = MutableStateFlow<List<Song>>(emptyList())
 
@@ -64,7 +74,65 @@ object PersonalSongsStore {
         prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         dir = File(context.filesDir, DIR_NAME).apply { mkdirs() }
         load()
+        loadAttachments()
         refreshSongs()
+    }
+
+    private fun loadAttachments() {
+        if (!this::prefs.isInitialized) return
+        runCatching {
+            val raw = prefs.getString(KEY_ATTACHMENTS, null) ?: return
+            val obj = JSONObject(raw)
+            val parsed = mutableMapOf<String, List<String>>()
+            for (browseId in obj.keys()) {
+                val arr = obj.getJSONArray(browseId)
+                val ids = (0 until arr.length()).map { arr.optString(it) }
+                    .filter { it.isNotBlank() }
+                if (ids.isNotEmpty()) parsed[browseId] = ids
+            }
+            _attachments.value = parsed
+        }
+    }
+
+    private fun persistAttachments() {
+        if (!this::prefs.isInitialized) return
+        runCatching {
+            val root = JSONObject()
+            for ((browseId, ids) in _attachments.value) {
+                root.put(browseId, JSONArray(ids))
+            }
+            prefs.edit().putString(KEY_ATTACHMENTS, root.toString()).apply()
+        }
+    }
+
+    /** Files [song] under the playlist [browseId]; true when newly added. */
+    fun attach(browseId: String, song: Song): Boolean {
+        if (!isPersonal(song)) return false
+        val current = _attachments.value[browseId].orEmpty()
+        if (song.videoId in current) return false
+        _attachments.value = _attachments.value + (browseId to current + song.videoId)
+        persistAttachments()
+        return true
+    }
+
+    fun detach(browseId: String, song: Song) {
+        val current = _attachments.value[browseId] ?: return
+        val updated = current.filterNot { it == song.videoId }
+        _attachments.value = if (updated.isEmpty()) {
+            _attachments.value - browseId
+        } else {
+            _attachments.value + (browseId to updated)
+        }
+        persistAttachments()
+    }
+
+    fun isAttached(browseId: String, videoId: String): Boolean =
+        videoId in _attachments.value[browseId].orEmpty()
+
+    /** Uploads filed under [browseId], in the order they were added. */
+    fun attachedSongs(browseId: String): List<Song> {
+        val byId = songs.value.associateBy { it.videoId }
+        return _attachments.value[browseId].orEmpty().mapNotNull { byId[it] }
     }
 
     private fun load() {
@@ -247,6 +315,10 @@ object PersonalSongsStore {
         runCatching { File(dir, record.audioFile).delete() }
         record.coverFile?.let { runCatching { File(dir, it).delete() } }
         _records.value = _records.value.filterNot { it.id == id }
+        _attachments.value = _attachments.value.mapValues { (_, ids) ->
+            ids.filterNot { it == song.videoId }
+        }.filterValues { it.isNotEmpty() }
+        persistAttachments()
         persist()
         refreshSongs()
     }

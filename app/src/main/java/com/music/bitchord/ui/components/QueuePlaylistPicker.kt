@@ -33,6 +33,12 @@ fun QueuePlaylistPicker(
     val device = remember { selected.isNotEmpty() && selected.all(::usesDevicePlaylist) }
     val compatible = remember { if (device) selected else selected.filterNot(::usesDevicePlaylist) }
     val incompatible = selected.size - compatible.size
+    // Uploads can be filed under any playlist, so a selection holding them
+    // gets the merged list — YouTube playlists and device ones together.
+    val personalSongs = remember(selected) {
+        selected.filter { it.videoId.startsWith("personal:") }
+    }
+    val merged = device && personalSongs.isNotEmpty()
     var submitted by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
 
@@ -56,12 +62,12 @@ fun QueuePlaylistPicker(
     }
 
     LaunchedEffect(Unit) {
-        if (selected.isEmpty()) cancel() else if (!device) viewModel.loadPlaylists()
+        if (selected.isEmpty()) cancel() else if (!device || merged) viewModel.loadPlaylists()
     }
     // Keep the transaction composed even though the picker is no longer drawn.
     if (submitted || finished || selected.isEmpty()) return
 
-    val choices = if (device) {
+    val deviceChoices = if (device || merged) {
         val playlists by OfflinePlaylists.playlists.collectAsState()
         remember(playlists, context) {
             playlists.map { playlist ->
@@ -77,21 +83,50 @@ fun QueuePlaylistPicker(
             }
         }
     } else {
+        emptyList()
+    }
+    val deviceIds = remember(deviceChoices) { deviceChoices.map { it.playlistId }.toSet() }
+    val choices = if (merged) {
+        viewModel.playlists.collectAsState().value + deviceChoices
+    } else if (device) {
+        deviceChoices
+    } else {
         viewModel.playlists.collectAsState().value
     }
-    val loading = if (device) false else viewModel.playlistsLoading.collectAsState().value
+    val loading = if (device && !merged) false else viewModel.playlistsLoading.collectAsState().value
 
     PlaylistPickerSheet(
         playlists = choices,
         loading = loading,
         songs = selected,
-        offline = device,
+        offline = device && !merged,
         onDismiss = cancel,
         onAdd = { picked ->
             if (!submitted && !finished) {
                 submitted = true
                 when {
                     compatible.isEmpty() -> complete(0, 0, 0)
+                    merged -> {
+                        val devicePicked = picked.filter { it.playlistId in deviceIds }
+                        val ytPicked = picked.filterNot { it.playlistId in deviceIds }
+                        val dCounts = if (devicePicked.isEmpty()) {
+                            Triple(0, 0, 0)
+                        } else {
+                            addToDevicePlaylists(devicePicked, compatible)
+                        }
+                        viewModel.addPersonalToPlaylists(ytPicked, personalSongs) { added, alreadyThere, failed ->
+                            val unfiledDevice = if (ytPicked.isNotEmpty()) {
+                                compatible.size - personalSongs.size
+                            } else {
+                                0
+                            }
+                            complete(
+                                dCounts.first + added,
+                                dCounts.second + alreadyThere,
+                                dCounts.third + failed + unfiledDevice,
+                            )
+                        }
+                    }
                     device -> {
                         val counts = addToDevicePlaylists(picked, compatible)
                         complete(counts.first, counts.second, counts.third)

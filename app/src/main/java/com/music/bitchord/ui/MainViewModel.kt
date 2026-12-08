@@ -1082,6 +1082,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Files uploads under YouTube playlists picked for them. An upload has
+     * no video id YouTube could hold, so the filing is kept on this device
+     * ([PersonalSongsStore.attach]) and merged into the playlist's page —
+     * from the listener's side it was added like any other song.
+     */
+    fun addPersonalToPlaylists(
+        playlists: List<UserPlaylist>,
+        songs: List<Song>,
+        onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
+    ) {
+        var added = 0
+        var alreadyThere = 0
+        var failed = 0
+        val unique = songs.filter { PersonalSongsStore.isPersonal(it) }
+            .distinctBy { it.videoId }
+        failed = songs.size - unique.size
+        for (playlist in playlists) {
+            for (song in unique) {
+                if (PersonalSongsStore.attach(playlist.browseId, song)) {
+                    added++
+                    appendToOpenPlaylist(playlist.browseId, song, null)
+                } else {
+                    alreadyThere++
+                }
+            }
+        }
+        onResult(added, alreadyThere, failed)
+    }
+
     private enum class AddOutcome { ADDED, ALREADY_THERE, FAILED }
 
     private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
@@ -1283,6 +1313,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * row out from under the reader rather than waiting for a re-fetch.
      */
     fun removeFromPlaylist(browseId: String, song: Song) {
+        if (PersonalSongsStore.isPersonal(song)) {
+            PersonalSongsStore.detach(browseId, song)
+            _detailStack.value = _detailStack.value.map { page ->
+                val songs = (page.songs as? UiState.Success)?.data
+                if (page.browseId != browseId || songs == null) {
+                    page
+                } else {
+                    page.copy(
+                        songs = UiState.Success(songs.filterNot { it.videoId == song.videoId }),
+                    )
+                }
+            }
+            return
+        }
         val setVideoId = song.setVideoId ?: return
         if (!requireSignIn()) return
         val playlistId = browseId.removePrefix("VL")
@@ -3052,7 +3096,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     )
                                 else -> emptyList()
                             }
-                            val withMine = (mine + page.songs).distinctBy { it.videoId }
+                            val withMine = (mine + page.songs +
+                                PersonalSongsStore.attachedSongs(browseId))
+                                .distinctBy { it.videoId }
                             if (withMine.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
