@@ -1234,6 +1234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         title = name,
                         subtitle = if (uploads.size == 1) "1 song" else "${uploads.size} songs",
                         thumbnailUrl = uploads.firstOrNull()?.thumbnailUrl,
+                        coverUrls = uploads.take(4).mapNotNull { it.thumbnailUrl },
                     )
                     onComplete(uploads.size, 0, songs.size - uploads.size)
                 },
@@ -1310,6 +1311,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         title: String,
         subtitle: String,
         thumbnailUrl: String?,
+        coverUrls: List<String> = emptyList(),
     ) {
         // The account owns a playlist it has just created; no lookup needed.
         setPlaylistOwned("VL$playlistId", true)
@@ -1330,6 +1332,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     thumbnailUrl = created.thumbnailUrl,
                     videoId = null,
                     browseId = created.browseId,
+                    coverUrls = coverUrls,
                 ),
             ) + items.filterNot { it.browseId == created.browseId }
         }
@@ -2277,7 +2280,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
-        if (identity == listenerKey()) _library.value = next
+        // Playlists carrying uploads get their first-four cover grid for the
+        // surface cards, fetched from the songs themselves — and no playlist
+        // twice (a just-created one is inserted locally, then arrives again
+        // from the server).
+        val withCovers = (next as? UiState.Success)?.let { success ->
+            val page = success.data
+            UiState.Success(
+                page.copy(
+                    shelves = page.shelves.map { shelf ->
+                        shelf.copy(
+                            items = shelf.items
+                                .distinctBy { it.browseId ?: it.title }
+                                .map { item ->
+                                    val attached = item.browseId?.let {
+                                        PersonalSongsStore.attachedSongs(it)
+                                    }.orEmpty()
+                                    if (attached.isEmpty()) {
+                                        item
+                                    } else {
+                                        val serverSongs = item.browseId?.let {
+                                            YtMusicRepository.browseSongs(it).getOrNull()?.songs
+                                        }.orEmpty()
+                                        val effective = (serverSongs + attached)
+                                            .distinctBy { it.videoId }
+                                        val covers = effective.take(4)
+                                            .mapNotNull { it.thumbnailUrl?.takeIf { s -> s.isNotBlank() } }
+                                        if (covers.size >= 2) {
+                                            item.copy(coverUrls = covers)
+                                        } else {
+                                            item
+                                        }
+                                    }
+                                },
+                        )
+                    },
+                ),
+            )
+        } ?: next
+        if (identity == listenerKey()) _library.value = withCovers
     }
 
     /**

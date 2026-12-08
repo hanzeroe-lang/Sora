@@ -490,6 +490,12 @@ data class ShelfItem(
      * picture the player can show. Drawn as a 16:9 card, as the web player does.
      */
     val isVideo: Boolean = false,
+    /**
+     * The first four songs' covers when this card's playlist carries uploads
+     * among them: the surface draws the same 2×2 grid the playlist page does
+     * instead of a single sleeve. Empty for everything else.
+     */
+    val coverUrls: List<String> = emptyList(),
 )
 
 /**
