@@ -2615,7 +2615,8 @@ fun SettingsScreen(
                                                 com.music.bitchord.data.personal
                                                     .PersonalSongsStore
                                                     .setLyrics(imported.videoId, lrc)
-                                            } else {
+                                            } else if (com.music.bitchord.playback.smart
+                                                    .WhisperModels.paths() != null) {
                                                 com.music.bitchord.data.personal
                                                     .PersonalSongsStore
                                                     .markTranscribeTried(imported.videoId)

@@ -1841,6 +1841,13 @@ object AppSettings {
     fun setAutoTranscribeUploads(value: Boolean) {
         autoTranscribeUploads.value = value
         prefs.edit().putBoolean(KEY_AUTO_TRANSCRIBE_UPLOADS, value).apply()
+        if (value) {
+            // Fresh attempts under the fixed engine: yesterday's failure
+            // (model not ready, recognizer misconfigured) must not stick.
+            runCatching {
+                com.music.bitchord.data.personal.PersonalSongsStore.clearTranscribeTried()
+            }
+        }
     }
 
     fun setReduceDynamicBlur(value: Boolean) {

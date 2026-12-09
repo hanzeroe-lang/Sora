@@ -357,6 +357,13 @@ object PersonalSongsStore {
         refreshSongs()
     }
 
+    /** Forgets failed attempts, so switching the toggle on retries them. */
+    fun clearTranscribeTried() {
+        if (_records.value.none { it.transcribeTried }) return
+        _records.value = _records.value.map { it.copy(transcribeTried = false) }
+        persist()
+    }
+
     fun markTranscribeTried(videoId: String) {
         _records.value = _records.value.map { record ->
             if ("personal:${record.id}" == videoId) {

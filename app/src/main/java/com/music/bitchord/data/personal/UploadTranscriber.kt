@@ -73,19 +73,24 @@ object UploadTranscriber {
                 decodingMethod = "greedy_search",
             )
 
-            val recognizer = OfflineRecognizer(context.assets, config)
+            // No AssetManager: the model paths are real files on disk, and
+            // with one attached Sherpa resolves them inside the APK assets
+            // instead — the recognizer then never sees the weights.
+            var recognizer: OfflineRecognizer? = null
             try {
+                recognizer = OfflineRecognizer(null, config)
+                val active = recognizer
                 val words = mutableListOf<Word>()
                 var windowStart = 0.0
                 while (windowStart < duration) {
                     val windowEnd = minOf(windowStart + WINDOW_SECONDS, duration)
                     val samples = decodeWindow(context, audioUri, windowStart, windowEnd)
                     if (samples != null && samples.isNotEmpty()) {
-                        val stream = recognizer.createStream()
+                        val stream = active.createStream()
                         try {
                             stream.acceptWaveform(samples, 16_000)
-                            recognizer.decode(stream)
-                            val result = recognizer.getResult(stream)
+                            active.decode(stream)
+                            val result = active.getResult(stream)
                             words += wordsOf(result.tokens, result.timestamps, windowStart)
                         } finally {
                             stream.release()
@@ -94,11 +99,13 @@ object UploadTranscriber {
                     windowStart = windowEnd
                 }
                 wordsToLrc(words)
-            } catch (e: Exception) {
-                Log.w(TAG, "transcription failed: ${e.message}")
+            } catch (e: Throwable) {
+                // Linkage errors included: a native load failure must read
+                // as "no lyrics", never take the lyrics job (or app) down.
+                Log.w(TAG, "transcription failed: ${e.message}", e)
                 null
             } finally {
-                recognizer.release()
+                recognizer?.release()
             }
         }
 

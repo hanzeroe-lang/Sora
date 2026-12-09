@@ -476,7 +476,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             _lyricsChecked.value = true
                             return@launch
                         }
-                    } else {
+                    } else if (com.music.bitchord.playback.smart.WhisperModels.paths() != null) {
+                        // The model was ready and still found nothing sung:
+                        // remember, so every play doesn't re-transcribe.
+                        // (No model yet -> leave untried for the next play.)
                         PersonalSongsStore.markTranscribeTried(videoId)
                     }
                 }
