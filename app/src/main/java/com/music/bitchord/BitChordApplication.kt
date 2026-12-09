@@ -153,6 +153,12 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // The song that ships with Musik. Its own thread: copying a few
+        // megabytes into app storage and probing the length must not hold up
+        // the first frame, and the artist/album lookups may go to the network.
+        CoroutineScope(Dispatchers.IO).launch {
+            com.music.bitchord.data.personal.PersonalSongsStore.seedBundled(this@BitChordApplication)
+        }
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
         com.music.bitchord.playback.smart.AutomixModels.install(this)

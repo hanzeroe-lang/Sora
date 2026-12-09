@@ -219,6 +219,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        jniLibs {
+            // Sherpa-onnx bundles its own libonnxruntime.so; the app's rebuilt
+            // runtime (declared first) wins — the C API is backward compatible.
+            pickFirsts += "**/libonnxruntime.so"
+        }
         resources {
             // SMBJ's BouncyCastle and jspecify both ship this descriptor.
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
@@ -433,13 +438,16 @@ dependencies {
     // ---- SMB file shares: pure-Java SMB2/3 client (listing + streaming) ----
     implementation("com.hierynomus:smbj:0.15.0")
 
-    // ---- Automix: on-device beat/downbeat model (Beat This!, MIT-licensed) ----
-    // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same
-    // tag holding only the operators Automix's two models use: ~25 MB less per
-    // ABI than the published AAR, which carries every operator plus the WebGPU,
-    // NNAPI and XNNPACK providers. Its Java API and JNI library are the official
-    // ones. Rebuilt by native/onnxruntime/build.sh; rerun it when a model changes.
-    implementation(files("libs/onnxruntime-android-1.28.0-automix.aar"))
+    // ---- Automix + transcription: on-device ONNX runtime ----
+    // The full official runtime, not the operator-reduced Automix-only build
+    // that used to live in app/libs: Whisper needs ReduceMean, Sub, Where,
+    // Equal and Identity, none of which that reduced runtime contains, so
+    // every transcription session failed to be created. The official library
+    // is bundled per ABI and is the only one that can run both models.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.28.0")
+    // On-device Whisper for uploaded-song transcription (word timestamps,
+    // no API). The model itself is fetched on first use like Automix's.
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
 
     // ---- Casting: Google Cast sender + the route discovery it sits on ----
     // The framework and the router only. media3-cast is left out on purpose:

@@ -37,7 +37,10 @@ object PersonalSongsStore {
     private const val PREF_NAME = "bitchord_personal_songs"
     private const val KEY_SONGS = "personal_songs_json"
     private const val KEY_ATTACHMENTS = "personal_attachments_json"
+    private const val KEY_BUNDLED_SEEDED = "bundled_motherama_seeded"
     private const val DIR_NAME = "personal_songs"
+    private const val BUNDLED_ID = "musik-motherama"
+    private const val BUNDLED_DIR = "bundled/motherama"
 
     /** Folder word for local artist pages over these uploads. */
     const val FOLDER_ID = "local:personal"
@@ -476,6 +479,100 @@ object PersonalSongsStore {
         persist()
         refreshSongs()
         recordToSong(record)
+    }
+
+    /**
+     * The song that ships with Musik: "Motherama", seeded once on first
+     * launch exactly as if it had been uploaded — same record, same private
+     * files, same everything — so it plays, likes, joins playlists and shows
+     * on its artist and album pages like any other upload. The audio and
+     * animated cover ride in the APK so it is there for every listener, with
+     * or without a connection.
+     *
+     * Real artist and album pages are linked when YouTube can be reached;
+     * otherwise the local pages stand in, exactly as an unlinked upload does.
+     * The flag is only set on success, so a failed seed retries next launch.
+     */
+    suspend fun seedBundled(context: Context) = withContext(Dispatchers.IO) {
+        if (!this@PersonalSongsStore::prefs.isInitialized) return@withContext
+        if (prefs.getBoolean(KEY_BUNDLED_SEEDED, false)) return@withContext
+        if (_records.value.any { it.id == BUNDLED_ID }) {
+            prefs.edit().putBoolean(KEY_BUNDLED_SEEDED, true).apply()
+            return@withContext
+        }
+        runCatching {
+            val audioFile = File(dir, "$BUNDLED_ID.mp3")
+            copyAsset(context, "$BUNDLED_DIR/audio.mp3", audioFile)
+            val coverFile = File(dir, "$BUNDLED_ID-cover.mp4")
+            copyAsset(context, "$BUNDLED_DIR/cover.mp4", coverFile)
+            val poster = extractPoster(coverFile, File(dir, "$BUNDLED_ID-poster.jpg"))
+            val lyrics = context.assets.open("$BUNDLED_DIR/lyrics.txt")
+                .bufferedReader().use { it.readText() }
+                .trim()
+                .takeIf { it.isNotEmpty() }
+
+            val names = listOf("Kanye West", "SZA")
+            val credits = names.map { name ->
+                Credit(name, bundledArtistId(name) ?: localArtistPageId(name))
+            }
+            val albumName = "Graduation"
+            val record = Record(
+                id = BUNDLED_ID,
+                title = "Motherama",
+                artist = names.joinToString(", "),
+                artistId = credits.first().browseId,
+                credits = credits,
+                albumName = albumName,
+                albumId = bundledAlbumId(albumName, names.first())
+                    ?: localAlbumPageId(albumName),
+                explicit = true,
+                quality = "DOLBY_ATMOS",
+                lyricsText = lyrics,
+                coverIsVideo = true,
+                posterFile = poster?.name,
+                audioFile = audioFile.name,
+                coverFile = coverFile.name,
+                durationMs = probeDuration(audioFile),
+                addedAtEpochMs = System.currentTimeMillis(),
+            )
+            _records.value = listOf(record) + _records.value
+            persist()
+            refreshSongs()
+        }.onSuccess {
+            prefs.edit().putBoolean(KEY_BUNDLED_SEEDED, true).apply()
+        }
+    }
+
+    /** The real artist page for [name] when YouTube answers, else null. */
+    private suspend fun bundledArtistId(name: String): String? = runCatching {
+        kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            com.music.bitchord.data.YtMusicRepository.search(
+                name,
+                com.music.bitchord.data.model.SearchFilter.ARTISTS,
+            ).getOrNull()
+        }
+    }.getOrNull()
+        ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
+        ?.firstOrNull { it.item.title.equals(name, ignoreCase = true) }
+        ?.item?.browseId
+
+    /** The real album page for [name] by [artist] when YouTube answers, else null. */
+    private suspend fun bundledAlbumId(name: String, artist: String): String? = runCatching {
+        kotlinx.coroutines.withTimeoutOrNull(4_000) {
+            com.music.bitchord.data.YtMusicRepository.search(
+                "$name $artist",
+                com.music.bitchord.data.model.SearchFilter.ALBUMS,
+            ).getOrNull()
+        }
+    }.getOrNull()
+        ?.filterIsInstance<com.music.bitchord.data.model.SearchResult.Browse>()
+        ?.firstOrNull { it.item.title.equals(name, ignoreCase = true) }
+        ?.item?.browseId
+
+    private fun copyAsset(context: Context, name: String, target: File) {
+        context.assets.open(name).use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
     }
 
     fun delete(song: Song) {
