@@ -218,6 +218,14 @@ object ListeningStats {
                 val album = bucket.albums.getOrPut(key) {
                     NameEntry(name = name, sub = song.artist, art = song.thumbnailUrl)
                 }
+                // The album's own sleeve fronts its Wrapped card: an upload
+                // linked to this album must not stamp its cover over it.
+                if (!song.videoId.startsWith("personal:") &&
+                    !song.thumbnailUrl.isNullOrBlank()) {
+                    album.art = song.thumbnailUrl
+                } else if (album.art == null) {
+                    album.art = song.thumbnailUrl
+                }
                 album.ms += playedMs
                 if (countsAsPlay) album.plays++
                 if (album.id == null) album.id = song.albumId

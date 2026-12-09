@@ -257,6 +257,7 @@ fun SettingsScreen(
     val pureWhitePlayerGlyphs by AppSettings.pureWhitePlayerGlyphs.collectAsStateWithLifecycle()
     val iosStylePlayerGlyphs by AppSettings.iosStylePlayerGlyphs.collectAsStateWithLifecycle()
     val bookmarksEnabled by AppSettings.bookmarksEnabled.collectAsStateWithLifecycle()
+    val autoTranscribeUploads by AppSettings.autoTranscribeUploads.collectAsStateWithLifecycle()
     val personalSongs by com.music.bitchord.data.personal.PersonalSongsStore.songs.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val navBarMelt by AppSettings.navBarMeltTransition.collectAsStateWithLifecycle()
@@ -1196,6 +1197,21 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setBookmarksEnabled(!bookmarksEnabled) },
+                )
+            }
+            val autoTranscribeTitle = stringResource(R.string.auto_transcribe_uploads)
+            row(autoTranscribeTitle, "transcribe", "whisper", "upload", "lyrics", "karaoke") {
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = autoTranscribeTitle,
+                    subtitle = stringResource(R.string.auto_transcribe_uploads_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = autoTranscribeUploads,
+                            onCheckedChange = AppSettings::setAutoTranscribeUploads,
+                        )
+                    },
+                    onClick = { AppSettings.setAutoTranscribeUploads(!autoTranscribeUploads) },
                 )
             }
             val liquidGlassTitle = stringResource(R.string.liquid_glass)
@@ -2197,6 +2213,9 @@ fun SettingsScreen(
         var uploadLinkAlbum by remember { mutableStateOf(true) }
         var uploadExplicit by remember { mutableStateOf(false) }
         var uploadQuality by remember { mutableStateOf("LOSSLESS") }
+        var uploadAutoTranscribe by remember {
+            mutableStateOf(AppSettings.autoTranscribeUploads.value)
+        }
         var uploadLyricsText by remember { mutableStateOf("") }
         var uploadLyricsCandidates by remember {
             mutableStateOf<List<com.music.bitchord.data.lyrics.LrcLib.Candidate>>(emptyList())
@@ -2429,6 +2448,16 @@ fun SettingsScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
+                            stringResource(R.string.upload_auto_transcribe),
+                            modifier = Modifier.weight(1f),
+                        )
+                        IosSwitch(
+                            checked = uploadAutoTranscribe,
+                            onCheckedChange = { uploadAutoTranscribe = it },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
                             stringResource(R.string.upload_explicit),
                             modifier = Modifier.weight(1f),
                         )
@@ -2560,7 +2589,7 @@ fun SettingsScreen(
                                     else -> com.music.bitchord.data.personal.PersonalSongsStore
                                         .localAlbumPageId(albumName)
                                 }
-                                com.music.bitchord.data.personal.PersonalSongsStore.import(
+                                val imported = com.music.bitchord.data.personal.PersonalSongsStore.import(
                                     context = context,
                                     audioUri = audio,
                                     coverUri = uploadCoverUri,
@@ -2574,7 +2603,26 @@ fun SettingsScreen(
                                     lyricsText = uploadLyricsText,
                                     stillUri = uploadStillUri,
                                     credits = credits,
+                                    autoTranscribe = uploadAutoTranscribe,
                                 )
+                                if (uploadAutoTranscribe && uploadLyricsText.isBlank()) {
+                                    val uri = imported.localUri?.let(Uri::parse)
+                                    if (uri != null) {
+                                        uploadScope.launch {
+                                            val lrc = com.music.bitchord.data.personal
+                                                .UploadTranscriber.transcribe(context, uri)
+                                            if (!lrc.isNullOrBlank()) {
+                                                com.music.bitchord.data.personal
+                                                    .PersonalSongsStore
+                                                    .setLyrics(imported.videoId, lrc)
+                                            } else {
+                                                com.music.bitchord.data.personal
+                                                    .PersonalSongsStore
+                                                    .markTranscribeTried(imported.videoId)
+                                            }
+                                        }
+                                    }
+                                }
                             }.fold(
                                 onSuccess = {
                                     uploadBusy = false

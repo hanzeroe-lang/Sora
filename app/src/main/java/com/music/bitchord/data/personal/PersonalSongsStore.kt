@@ -56,6 +56,10 @@ object PersonalSongsStore {
         val explicit: Boolean = false,
         /** The quality the listener picked at upload, badge and all. */
         val quality: String? = null,
+        /** Transcribe this song on-device when it has no lyrics yet. */
+        val autoTranscribe: Boolean = false,
+        /** A transcription attempt already came up empty; don't loop on it. */
+        val transcribeTried: Boolean = false,
         val lyricsText: String? = null,
         val coverIsVideo: Boolean = false,
         val posterFile: String? = null,
@@ -187,6 +191,8 @@ object PersonalSongsStore {
                         explicit = obj.optBoolean("explicit", false),
                         quality = obj.optString("quality", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
+                        autoTranscribe = obj.optBoolean("autoTranscribe", false),
+                        transcribeTried = obj.optBoolean("transcribeTried", false),
                         lyricsText = obj.optString("lyricsText", null)
                             .takeIf { !it.isNullOrBlank() && it != "null" },
                         coverIsVideo = obj.optBoolean("coverIsVideo", false),
@@ -229,6 +235,8 @@ object PersonalSongsStore {
                         .put("albumId", record.albumId)
                         .put("explicit", record.explicit)
                         .put("quality", record.quality)
+                        .put("autoTranscribe", record.autoTranscribe)
+                        .put("transcribeTried", record.transcribeTried)
                         .put("lyricsText", record.lyricsText)
                         .put("coverIsVideo", record.coverIsVideo)
                         .put("posterFile", record.posterFile)
@@ -321,6 +329,45 @@ object PersonalSongsStore {
     fun lyricsTextFor(videoId: String): String? =
         _records.value.firstOrNull { "personal:${it.id}" == videoId }?.lyricsText
 
+    fun wantsTranscription(videoId: String): Boolean =
+        _records.value.firstOrNull { "personal:${it.id}" == videoId }
+            ?.let { it.autoTranscribe && !it.transcribeTried } == true
+
+    fun transcribeTriedFor(videoId: String): Boolean =
+        _records.value.firstOrNull { "personal:${it.id}" == videoId }
+            ?.transcribeTried == true
+
+    fun audioUriFor(videoId: String): android.net.Uri? =
+        songs.value.firstOrNull { it.videoId == videoId }?.localUri
+            ?.let { android.net.Uri.parse(it) }
+
+    /** Stores transcribed (or newly chosen) lyrics for an upload. */
+    fun setLyrics(videoId: String, lyricsText: String?) {
+        _records.value = _records.value.map { record ->
+            if ("personal:${record.id}" == videoId) {
+                record.copy(
+                    lyricsText = lyricsText?.trim()?.takeIf { it.isNotBlank() },
+                    transcribeTried = true,
+                )
+            } else {
+                record
+            }
+        }
+        persist()
+        refreshSongs()
+    }
+
+    fun markTranscribeTried(videoId: String) {
+        _records.value = _records.value.map { record ->
+            if ("personal:${record.id}" == videoId) {
+                record.copy(transcribeTried = true)
+            } else {
+                record
+            }
+        }
+        persist()
+    }
+
     /** The uploaded animated cover as a playable file, when the cover is a video. */
     fun animatedCoverFile(song: Song): File? {
         if (!isPersonal(song)) return null
@@ -357,6 +404,7 @@ object PersonalSongsStore {
         albumId: String? = null,
         explicit: Boolean = false,
         quality: String? = null,
+        autoTranscribe: Boolean = false,
         lyricsText: String? = null,
         stillUri: Uri? = null,
         credits: List<Credit> = emptyList(),
@@ -407,6 +455,7 @@ object PersonalSongsStore {
             albumId = albumId,
             explicit = explicit,
             quality = quality?.takeIf { it.isNotBlank() },
+            autoTranscribe = autoTranscribe,
             lyricsText = lyricsText?.trim()?.takeIf { it.isNotBlank() },
             coverIsVideo = coverIsVideo,
             posterFile = posterFile?.name,

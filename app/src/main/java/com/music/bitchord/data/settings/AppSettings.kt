@@ -574,6 +574,13 @@ object AppSettings {
      */
     val bookmarksEnabled = MutableStateFlow(false)
 
+    /**
+     * Transcribes uploaded songs on-device (Whisper, no API) when they have
+     * no lyrics: at upload when picked there, otherwise the first time one
+     * plays. Off, an upload with no attached lyrics just shows no lyrics.
+     */
+    val autoTranscribeUploads = MutableStateFlow(false)
+
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
     val liquidGlass = MutableStateFlow(true)
 
@@ -1192,6 +1199,7 @@ object AppSettings {
         pureWhitePlayerGlyphs.value = prefs.getBoolean(KEY_PURE_WHITE_PLAYER_GLYPHS, false)
         iosStylePlayerGlyphs.value = prefs.getBoolean(KEY_IOS_STYLE_PLAYER_GLYPHS, false)
         bookmarksEnabled.value = prefs.getBoolean(KEY_BOOKMARKS_ENABLED, false)
+        autoTranscribeUploads.value = prefs.getBoolean(KEY_AUTO_TRANSCRIBE_UPLOADS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, true)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, true)
         glassFrost.value = prefs.getFloat(KEY_GLASS_FROST, if (glassPerformance.value) 1f else 0f).coerceIn(0f, 1f)
@@ -1828,6 +1836,11 @@ object AppSettings {
     fun setBookmarksEnabled(value: Boolean) {
         bookmarksEnabled.value = value
         prefs.edit().putBoolean(KEY_BOOKMARKS_ENABLED, value).apply()
+    }
+
+    fun setAutoTranscribeUploads(value: Boolean) {
+        autoTranscribeUploads.value = value
+        prefs.edit().putBoolean(KEY_AUTO_TRANSCRIBE_UPLOADS, value).apply()
     }
 
     fun setReduceDynamicBlur(value: Boolean) {
@@ -2693,6 +2706,7 @@ object AppSettings {
     private const val KEY_PURE_WHITE_PLAYER_GLYPHS = "pure_white_player_glyphs"
     private const val KEY_IOS_STYLE_PLAYER_GLYPHS = "ios_style_player_glyphs"
     private const val KEY_BOOKMARKS_ENABLED = "bookmarks_enabled"
+    private const val KEY_AUTO_TRANSCRIBE_UPLOADS = "auto_transcribe_uploads"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
     private const val KEY_GLASS_FROST = "glass_frost"

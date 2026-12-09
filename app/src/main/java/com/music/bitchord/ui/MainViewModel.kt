@@ -455,6 +455,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                 }
+                // No lyrics attached: transcribe on-device when asked to —
+                // per song at upload, or by the global toggle. Comes up
+                // empty on an instrumental and the song simply has no
+                // lyrics, as before.
+                val wantsTranscribe = PersonalSongsStore.wantsTranscription(videoId) ||
+                    (AppSettings.autoTranscribeUploads.value &&
+                        !PersonalSongsStore.transcribeTriedFor(videoId))
+                if (wantsTranscribe) {
+                    val uri = PersonalSongsStore.audioUriFor(videoId)
+                    val lrc = uri?.let {
+                        com.music.bitchord.data.personal.UploadTranscriber
+                            .transcribe(getApplication(), it)
+                    }
+                    if (!lrc.isNullOrBlank()) {
+                        PersonalSongsStore.setLyrics(videoId, lrc)
+                        EmbeddedLyrics.linesOf(lrc)?.let { lines ->
+                            _lyrics.value = lines
+                            _lyricsSource.value = null
+                            _lyricsChecked.value = true
+                            return@launch
+                        }
+                    } else {
+                        PersonalSongsStore.markTranscribeTried(videoId)
+                    }
+                }
             }
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
@@ -3262,9 +3287,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     )
                                 else -> emptyList()
                             }
-                            val withMine = (mine + page.songs +
-                                PersonalSongsStore.attachedSongs(browseId))
+                            // Server order first, uploads after: an upload
+                            // filed under a real album joins its tracklist
+                            // like any added song, never ahead of the album's
+                            // own first track (whose sleeve fronts the page).
+                            // Liked Music keeps device likes first, newest
+                            // first, as they were liked.
+                            val withMine = (if (browseId == YtMusicRepository.LIKED_MUSIC) {
+                                mine + page.songs
+                            } else {
+                                page.songs + mine
+                            } + PersonalSongsStore.attachedSongs(browseId))
                                 .distinctBy { it.videoId }
+                            if (resolved == BrowseType.ALBUM && artwork == null) {
+                                artwork = page.songs
+                                    .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+                                    ?.thumbnailUrl
+                            }
                             // No full-cover takeover for short playlists:
                             // the header collages the first four songs itself
                             // when an upload is among them (see ReleaseHeader).

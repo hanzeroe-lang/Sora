@@ -411,6 +411,9 @@
     <string name="upload_failed">Upload failed. Please try again.</string>
     <string name="upload_explicit">Explicit</string>
     <string name="upload_quality">Quality</string>
+    <string name="auto_transcribe_uploads">Auto-transcribe uploads</string>
+    <string name="auto_transcribe_uploads_subtitle">Writes timed, word-by-word lyrics for your uploads on this device (Whisper, no API). Downloads the model once, about 100 MB.</string>
+    <string name="upload_auto_transcribe">Auto-transcribe lyrics on upload</string>
     <string name="upload_quality_hires">Hi-Res Lossless</string>
     <string name="upload_quality_dolby">Dolby Atmos</string>
     <string name="upload_quality_lossless">Lossless</string>
