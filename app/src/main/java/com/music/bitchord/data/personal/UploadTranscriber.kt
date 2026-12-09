@@ -8,7 +8,8 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import com.music.bitchord.data.lyrics.LyricLine
-import com.music.bitchord.data.lyrics.toLrc
+import com.music.bitchord.data.lyrics.LyricWord
+import com.music.bitchord.data.lyrics.toEnhancedLrc
 import com.music.bitchord.playback.smart.AudioDecoder
 import com.music.bitchord.playback.smart.LocalAudioSource
 import com.music.bitchord.playback.smart.WhisperModels
@@ -54,6 +55,7 @@ object UploadTranscriber {
                 ?: return@withContext null
             val duration = probeDuration(context, audioUri) ?: return@withContext null
             if (duration <= 0.0) return@withContext null
+            Log.i(TAG, "transcribing ${duration.roundToInt()}s with whisper tiny")
 
             val whisper = OfflineWhisperModelConfig(
                 encoder = encoder,
@@ -84,20 +86,22 @@ object UploadTranscriber {
                 var windowStart = 0.0
                 while (windowStart < duration) {
                     val windowEnd = minOf(windowStart + WINDOW_SECONDS, duration)
-                    val samples = decodeWindow(context, audioUri, windowStart, windowEnd)
-                    if (samples != null && samples.isNotEmpty()) {
+                    val window = decodeWindow(context, audioUri, windowStart, windowEnd)
+                    if (window != null && window.first.isNotEmpty()) {
+                        val (samples, actualStart) = window
                         val stream = active.createStream()
                         try {
                             stream.acceptWaveform(samples, 16_000)
                             active.decode(stream)
                             val result = active.getResult(stream)
-                            words += wordsOf(result.tokens, result.timestamps, windowStart)
+                            words += wordsOf(result.tokens, result.timestamps, actualStart)
                         } finally {
                             stream.release()
                         }
                     }
                     windowStart = windowEnd
                 }
+                Log.i(TAG, "transcribed ${words.size} words")
                 wordsToLrc(words)
             } catch (e: Throwable) {
                 // Linkage errors included: a native load failure must read
@@ -118,24 +122,30 @@ object UploadTranscriber {
         }
     }
 
-    /** [startSeconds]..[endSeconds] as mono 16 kHz samples, or null. */
+    /**
+     * [startSeconds]..[endSeconds] as mono 16 kHz samples, with the region's
+     * real start: the extractor seeks to the sync sample at or before the
+     * request, so the audio can begin slightly earlier than asked and the
+     * word times must be offset by what actually came back.
+     */
     private fun decodeWindow(
         context: Context,
         uri: Uri,
         startSeconds: Double,
         endSeconds: Double,
-    ): FloatArray? {
+    ): Pair<FloatArray, Double>? {
         val source = LocalAudioSource.open(context.contentResolver, uri) ?: return null
-        val (pcm, _) = try {
+        val (pcm, actualStart) = try {
             AudioDecoder.decodeRegion(source, startSeconds, endSeconds) ?: return null
         } finally {
             source.close()
         }
-        return if (pcm.sampleRate == 16_000.0) {
+        val samples = if (pcm.sampleRate == 16_000.0) {
             pcm.samples
         } else {
             resample(pcm.samples, pcm.sampleRate, 16_000.0)
         }
+        return samples to actualStart
     }
 
     private fun resample(samples: FloatArray, fromRate: Double, toRate: Double): FloatArray {
@@ -180,39 +190,48 @@ object UploadTranscriber {
         return words
     }
 
-    /** Words into sung lines: a pause, or sentence-ending punctuation. */
+    /**
+     * Words into sung lines, each word carrying its own stamp, so the player
+     * lights the line up as it is sung rather than all at once. A pause, or
+     * sentence-ending punctuation, ends the line.
+     */
     private fun wordsToLrc(words: List<Word>): String? {
         if (words.isEmpty()) return null
         val lines = mutableListOf<LyricLine>()
-        val current = StringBuilder()
-        var lineStart = words.first().startSeconds
-        var previous: Word? = null
-        fun flush(endSeconds: Float) {
-            val text = current.toString().trim()
-            if (text.isNotEmpty()) {
-                lines += LyricLine((lineStart * 1000).roundToInt().toLong(), text)
+        val current = mutableListOf<Word>()
+        fun flush() {
+            if (current.isEmpty()) return
+            val timed = current.mapIndexed { index, word ->
+                val startMs = (word.startSeconds * 1000f).roundToInt().toLong()
+                val nextStartMs = current.getOrNull(index + 1)
+                    ?.let { (it.startSeconds * 1000f).roundToInt().toLong() }
+                LyricWord(
+                    startMs = startMs,
+                    endMs = nextStartMs?.takeIf { it > startMs } ?: (startMs + 700L),
+                    text = word.text,
+                )
             }
-            current.setLength(0)
-            lineStart = endSeconds
+            lines += LyricLine(
+                timeMs = timed.first().startMs,
+                text = current.joinToString(" ") { it.text },
+                words = timed,
+            )
+            current.clear()
         }
         for (word in words) {
-            val prev = previous
-            if (prev != null && current.isNotEmpty() &&
-                word.startSeconds - prev.startSeconds > LINE_GAP_SECONDS) {
-                flush(word.startSeconds)
+            val previous = current.lastOrNull()
+            if (previous != null &&
+                word.startSeconds - previous.startSeconds > LINE_GAP_SECONDS) {
+                flush()
             }
-            if (current.isEmpty()) lineStart = word.startSeconds
-            if (current.isNotEmpty()) current.append(' ')
-            current.append(word.text)
-            previous = word
+            current += word
             if (word.text.endsWith(".") || word.text.endsWith("!") ||
                 word.text.endsWith("?")) {
-                flush(word.startSeconds)
-                previous = null
+                flush()
             }
         }
-        flush(words.last().startSeconds)
+        flush()
         if (lines.isEmpty()) return null
-        return lines.toLrc().takeIf { it.isNotBlank() }
+        return lines.toEnhancedLrc().takeIf { it.isNotBlank() }
     }
 }

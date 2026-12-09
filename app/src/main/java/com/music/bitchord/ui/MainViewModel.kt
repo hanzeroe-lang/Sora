@@ -425,7 +425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyrics.value = null
         _lyricsSource.value = null
         lyricsJob?.cancel()
-        if (sources.isEmpty()) {
+        if (sources.isEmpty() && !videoId.startsWith("personal:")) {
             // Switched off, or every source unticked. Nothing to look up, and
             // nothing to say about it — the player drops the lyric strip
             // rather than reporting a track with no lyrics.
@@ -455,19 +455,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         return@launch
                     }
                 }
-                // No lyrics attached: transcribe on-device when asked to —
-                // per song at upload, or by the global toggle. Comes up
-                // empty on an instrumental and the song simply has no
-                // lyrics, as before.
-                val wantsTranscribe = PersonalSongsStore.wantsTranscription(videoId) ||
-                    (AppSettings.autoTranscribeUploads.value &&
-                        !PersonalSongsStore.transcribeTriedFor(videoId))
-                if (wantsTranscribe) {
+                // No lyrics attached: transcribe on-device. Every play of an
+                // upload that still has no lyrics is a chance — including
+                // songs uploaded before the toggle existed, or with it off.
+                // Only a song the engine actually heard and found unsung is
+                // left alone after that.
+                if (!PersonalSongsStore.transcribeTriedFor(videoId)) {
                     val uri = PersonalSongsStore.audioUriFor(videoId)
                     val lrc = uri?.let {
                         com.music.bitchord.data.personal.UploadTranscriber
                             .transcribe(getApplication(), it)
                     }
+                    // A transcription takes a while; if the listener moved on
+                    // to another song, its lyrics must not land on this one.
+                    if (generation != lyricsGeneration) return@launch
                     if (!lrc.isNullOrBlank()) {
                         PersonalSongsStore.setLyrics(videoId, lrc)
                         EmbeddedLyrics.linesOf(lrc)?.let { lines ->
@@ -494,6 +495,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (EmbeddedLyrics.isSynced(embedded)) return@launch
                     embeddedPlain = embedded
                 }
+            }
+            if (sources.isEmpty()) {
+                // A personal upload reaches this point with every lyrics
+                // source switched off: the stored words, the transcription
+                // or the file's own tags are all there is to show.
+                _lyricsChecked.value = true
+                return@launch
             }
             if (durationMs <= 0L) {
                 // Duration arrives a beat after the track does; wait for it.

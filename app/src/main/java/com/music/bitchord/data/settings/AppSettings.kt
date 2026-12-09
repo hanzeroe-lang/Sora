@@ -1031,6 +1031,21 @@ object AppSettings {
         get() = !wifiOnlyDownloads.value || meteredConnection.value != true
 
     /**
+     * One-time repair after the transcription engine was fixed.
+     *
+     * Every build before this one bundled an ONNX runtime reduced to Automix's
+     * operators, while Whisper needs ReduceMean, Sub, Where, Equal and Identity —
+     * so no transcription could ever start, yet failed attempts were still
+     * recorded as done. Those records are cleared once, here, so uploads made
+     * before the fix get their lyrics on the next play too.
+     */
+    private fun migrateTranscriber() {
+        if (prefs.getBoolean(KEY_TRANSCRIBE_ENGINE_FIXED, false)) return
+        prefs.edit().putBoolean(KEY_TRANSCRIBE_ENGINE_FIXED, true).apply()
+        com.music.bitchord.data.personal.PersonalSongsStore.clearTranscribeTried()
+    }
+
+    /**
      * [authStore] is the application's own, passed in rather than opened again:
      * each open of the encrypted store is a keystore round trip, and a second
      * one here was a measurable slice of cold start.
@@ -1041,6 +1056,7 @@ object AppSettings {
         moveSecretsOutOfSettings()
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(context)
         com.music.bitchord.data.personal.PersonalSongsStore.init(context)
+        migrateTranscriber()
         com.music.bitchord.data.BookmarksStore.init(context)
         com.music.bitchord.data.OfflinePlaylists.init(
             context,
@@ -2714,6 +2730,7 @@ object AppSettings {
     private const val KEY_IOS_STYLE_PLAYER_GLYPHS = "ios_style_player_glyphs"
     private const val KEY_BOOKMARKS_ENABLED = "bookmarks_enabled"
     private const val KEY_AUTO_TRANSCRIBE_UPLOADS = "auto_transcribe_uploads"
+    private const val KEY_TRANSCRIBE_ENGINE_FIXED = "transcribe_engine_fixed"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
     private const val KEY_GLASS_FROST = "glass_frost"

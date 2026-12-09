@@ -47,6 +47,7 @@ object WhisperModels {
     private const val DIR_NAME = "whisper"
 
     @Volatile private var dir: File? = null
+    @Volatile private var ready = false
 
     fun install(context: Context) {
         if (dir == null) {
@@ -64,7 +65,7 @@ object WhisperModels {
 
     fun paths(): Triple<String, String, String>? {
         val d = dir ?: return null
-        if (!ALL.all(::isPresent)) return null
+        if (!ready && !ALL.all(::isPresent)) return null
         return Triple(
             File(d, ENCODER.fileName).absolutePath,
             File(d, DECODER.fileName).absolutePath,
@@ -75,13 +76,16 @@ object WhisperModels {
     /** Fetches anything missing; true when every file is verified on disk. */
     suspend fun ensureReady(context: Context): Boolean = withContext(Dispatchers.IO) {
         install(context)
-        ALL.all { model ->
+        if (ready) return@withContext true
+        val allPresent = ALL.all { model ->
             if (isPresent(model)) {
                 true
             } else {
                 download(model)
             }
         }
+        ready = allPresent
+        allPresent
     }
 
     private fun download(model: Model): Boolean {
