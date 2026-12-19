@@ -1,4 +1,4 @@
-package com.music.bitchord.ui.replay
+﻿package com.music.bitchord.ui.replay
 
 import com.music.bitchord.R
 
@@ -69,7 +69,7 @@ import java.util.Locale
  *
  * Deliberately not the system chooser on its own. A chooser is a modal list of
  * app names with no sight of what is about to be sent, and what is about to be
- * sent here is the entire point — nobody shares a Replay they have not looked
+ * sent here is the entire point â€” nobody shares a Replay they have not looked
  * at. So the image is the sheet, full size, and the apps sit under it as a row
  * of icons the way every story-sharing surface does.
  *
@@ -158,7 +158,7 @@ fun ReplayShareSheet(
         //
         // Resolving the apps that accept an image and drawing their launcher
         // icons was the first version. It looked like a share sheet because it
-        // was imitating one — and the system already has a share sheet, kept up
+        // was imitating one â€” and the system already has a share sheet, kept up
         // to date, ordered by what this user actually shares to, and reachable
         // in one tap. Reimplementing it meant asking the package manager for
         // every app on the device, loading five icons out of other APKs, and
@@ -214,12 +214,12 @@ internal fun ShareAction(
     /** What it says once [saved]; falls back to [label] when null. */
     savedLabel: String? = null,
     /**
-     * A non-accent button's fill in place of the theme's, with white on it —
+     * A non-accent button's fill in place of the theme's, with white on it â€”
      * for a sheet drawn on the player's dark frost rather than on the theme.
      */
     plainFill: Color? = null,
     /**
-     * Working on it — a video being made and written out: a spinner and
+     * Working on it â€” a video being made and written out: a spinner and
      * [busyLabel] in place of the icon and label, until [saved] or back.
      */
     busy: Boolean = false,
@@ -312,7 +312,7 @@ internal fun sendIntent(uri: Uri) = Intent(Intent.ACTION_SEND)
  *
  * The app's own cache, exposed through a [FileProvider] rather than by handing
  * out a `file://` path: that has been illegal since API 24, and a content URI is
- * what lets the read grant travel with the intent and expire with it — the other
+ * what lets the read grant travel with the intent and expire with it â€” the other
  * app gets this one picture and nothing else in the folder.
  *
  * Shared with the lyrics card, which writes under its own [fileName] so the two
@@ -338,7 +338,7 @@ internal suspend fun cacheForSharing(
  *
  * Through MediaStore, which from API 29 needs no permission at all for a row the
  * app created. Below that it writes into the public Pictures folder directly,
- * which is why the legacy branch exists — and why saving is offered rather than
+ * which is why the legacy branch exists â€” and why saving is offered rather than
  * assumed: on an older device it can fail on a permission this app doesn't ask
  * for until a download is started.
  */
@@ -346,7 +346,7 @@ internal suspend fun saveToGallery(
     context: Context,
     bitmap: Bitmap,
     label: String,
-    prefix: String = "bitchord-replay",
+    prefix: String = "musik-replay",
 ): Boolean = withContext(Dispatchers.IO) {
     val name = "$prefix-${label.replace(' ', '-').lowercase(Locale.ROOT)}.png"
     runCatching {
@@ -356,7 +356,7 @@ internal suspend fun saveToGallery(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(
                     MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/BitChord",
+                    "${Environment.DIRECTORY_PICTURES}/Musik",
                 )
             }
         }
@@ -372,3 +372,4 @@ internal suspend fun saveToGallery(
 
 private const val MIME = "image/png"
 private const val SHARE_FOLDER = "shared"
+

@@ -41,8 +41,8 @@ buildscript {
  * No "v" in the name â€” the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["kisetsuProVersionCode"] = 117
-extra["kisetsuProVersionName"] = "1.2.114"
+extra["kisetsuProVersionCode"] = 118
+extra["kisetsuProVersionName"] = "1.2.115"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
@@ -75,4 +75,5 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }
+
 
