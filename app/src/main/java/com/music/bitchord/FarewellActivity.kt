@@ -1,120 +1,145 @@
 ﻿package com.music.bitchord
 
-import android.app.Activity
 import android.content.Context
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.music.bitchord.ui.replay.ReplayShareSheet
+import com.music.bitchord.ui.replay.ReplayStoryPage
+import com.music.bitchord.ui.replay.rememberReplayState
+import kotlinx.coroutines.delay
 
-class FarewellActivity : Activity() {
+class FarewellActivity : ComponentActivity() {
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("musik_farewell", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("seen_v113_farewell", false)) {
-            finish()
-            return
-        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                val context = LocalContext.current
+                val prefs = remember { context.getSharedPreferences("musik_farewell", Context.MODE_PRIVATE) }
+                var showLine2 by remember { mutableStateOf(false) }
+                var showButton by remember { mutableStateOf(false) }
+                var showShare by remember { mutableStateOf(false) }
+                val (state, _) = rememberReplayState(active = true, pageOpen = true)
 
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            isClickable = true
-        }
+                BackHandler { /* permanent goodbye screen */ }
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            val pad = dp(32)
-            setPadding(pad, 0, pad, 0)
-        }
-
-        val goodbye = TextView(this).apply {
-            text = "Goodbye."
-            setTextColor(Color.argb(235, 255, 255, 255))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            gravity = Gravity.CENTER
-        }
-
-        val line2 = TextView(this).apply {
-            text = "It was nice knowing you all, but it's my time out."
-            setTextColor(Color.argb(184, 255, 255, 255))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            gravity = Gravity.CENTER
-            visibility = View.INVISIBLE
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.topMargin = dp(14)
-            layoutParams = lp
-        }
-
-        val share = Button(this).apply {
-            text = "Share Wrapped"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            isAllCaps = false
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor("#FA243C"))
-            }
-            val hp = dp(22)
-            val vp = dp(10)
-            setPadding(hp, vp, hp, vp)
-            visibility = View.INVISIBLE
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.topMargin = dp(28)
-            layoutParams = lp
-            setOnClickListener {
-                prefs.edit().putBoolean("seen_v113_farewell", true).apply()
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "My Musik Wrapped")
+                LaunchedEffect(Unit) {
+                    delay(1400)
+                    showLine2 = true
+                    delay(1200)
+                    showButton = true
                 }
-                startActivity(Intent.createChooser(shareIntent, "Share Wrapped"))
-                finish()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                        .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                    ) {
+                        AnimatedVisibility(visible = true, enter = fadeIn()) {
+                            Text(
+                                text = "Goodbye.",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        AnimatedVisibility(visible = showLine2, enter = fadeIn()) {
+                            Text(
+                                text = "It was nice knowing you all, but it's my time out.",
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 14.dp),
+                            )
+                        }
+                        AnimatedVisibility(visible = showButton, enter = fadeIn()) {
+                            Button(
+                                onClick = { showShare = true },
+                                shape = RoundedCornerShape(999.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFFA243C),
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier.padding(top = 28.dp),
+                            ) {
+                                Text("Share Wrapped", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                if (showShare) {
+                    val summary = state.summary
+                    if (summary != null) {
+                        ModalBottomSheet(
+                            onDismissRequest = { showShare = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            ReplayShareSheet(
+                                summary = summary,
+                                holder = "you",
+                                memberSince = state.memberSince,
+                                page = null as ReplayStoryPage?,
+                                onDismiss = { showShare = false },
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Loading Wrapped...", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+                        }
+                        LaunchedEffect(showShare, state.loading, state.summary) {
+                            if (!state.loading && state.summary == null) {
+                                showShare = false
+                            }
+                        }
+                    }
+                }
             }
         }
-
-        column.addView(goodbye)
-        column.addView(line2)
-        column.addView(share)
-
-        val params = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.CENTER }
-        root.addView(column, params)
-        setContentView(root)
-
-        val handler = Handler(Looper.getMainLooper())
-        handler.postDelayed({ line2.visibility = View.VISIBLE }, 1400)
-        handler.postDelayed({ share.visibility = View.VISIBLE }, 2600)
     }
-
-    @Deprecated("Back closes farewell")
-    override fun onBackPressed() {
-        getSharedPreferences("musik_farewell", Context.MODE_PRIVATE)
-            .edit().putBoolean("seen_v113_farewell", true).apply()
-        super.onBackPressed()
-    }
-
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 }

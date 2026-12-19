@@ -221,18 +221,19 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         }
         // Initialize LastFM with saved settings if available
         initLastfm()
-        // One-time farewell screen (v1.2.113). Safe, no crash; app opens normally after.
+        // Permanent farewell gate (v1.2.113).
         registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {
-                if (activity is MainActivity) {
-                    val prefs = getSharedPreferences("musik_farewell", android.content.Context.MODE_PRIVATE)
-                    if (!prefs.getBoolean("seen_v113_farewell", false)) {
-                        activity.startActivity(android.content.Intent(activity, FarewellActivity::class.java))
-                    }
+            private fun showFarewell(activity: android.app.Activity) {
+                if (activity is MainActivity && activity !is FarewellActivity) {
+                    val intent = android.content.Intent(activity, FarewellActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    activity.startActivity(intent)
                 }
             }
-            override fun onActivityStarted(activity: android.app.Activity) {}
-            override fun onActivityResumed(activity: android.app.Activity) {}
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) { showFarewell(activity) }
+            override fun onActivityStarted(activity: android.app.Activity) { showFarewell(activity) }
+            override fun onActivityResumed(activity: android.app.Activity) { showFarewell(activity) }
             override fun onActivityPaused(activity: android.app.Activity) {}
             override fun onActivityStopped(activity: android.app.Activity) {}
             override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
