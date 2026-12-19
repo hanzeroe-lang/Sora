@@ -511,7 +511,7 @@ private fun GlassNowPlaying(
 }
 
 /** The collapsed row's margin at either side of the screen, and its items' spacing. */
-private val INLINE_GUTTER = 28.dp
+private val INLINE_GUTTER = 0.dp
 private val INLINE_SPACING = 14.dp
 
 /**
@@ -519,7 +519,7 @@ private val INLINE_SPACING = 14.dp
  * one, 48 — a 28dp glyph in 10dp of padding — so the one folds onto the
  * other's centre line.
  */
-private val INLINE_LIFT = 7.dp
+private val INLINE_LIFT = 0.dp
 
 /**
  * The accessory's type, measured off Apple's, collapsed and expanded alike:
