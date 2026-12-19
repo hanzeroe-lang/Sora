@@ -6228,7 +6228,9 @@ class PlaybackService : MediaLibraryService() {
         if (StreamChoice.substitutesRefused(videoId)) {
             return Resolved.YouTube(StreamResolver.resolve(videoId))
         }
-        if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
+        // Always race YouTube + addon so playback starts immediately.
+        // Direct source gate's addon-first path blocked songs with no addon match.
+        // if (DirectSourceGate.isActive()) return resolveDirect(videoId, target)
         NerdStats.onLosslessRaceStart(videoId)
         // Both legs are parented to the service's scope rather than to the
         // caller, so neither inherits whose track this is — see
