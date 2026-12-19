@@ -6356,42 +6356,46 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Direct Source Stream's resolve: the addons first and alone, YouTube only
-     * when none of them answers in time — see [DirectSourceGate].
+     * Direct Source Stream resolve: race addon and YouTube so playback starts
+     * immediately on the first available stream. If the addon answers first its
+     * copy plays to the end; if YouTube answers first it plays right away and
+     * the addon keeps looking for a quality upgrade in the background.
      *
-     * Nothing races. An addon's answer plays to the end, which is the point:
-     * one search and one stream per track, not a YouTube start followed by a
-     * swap. A YouTube start is the one case handed to [QualityUpgrade], because
-     * that is the swap the addons' slowness has already made necessary.
-     *
-     * A manifest answer goes out as it is. It fails its first read and
-     * [replayAsManifest] re-prepares it with the type declared, which is a
-     * short cut before the first note rather than a YouTube start and a seam.
+     * This avoids blocking songs that have no addon/lossless match.
      */
     private suspend fun resolveDirect(videoId: String, target: TrackMatcher.Target): Resolved {
-        val direct = runCatching { DirectSourceGate.lookup(videoId, target) }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrNull()
-        if (direct != null) return Resolved.Module(direct)
-        val running = DirectSourceGate.stillLooking(videoId)
-        TrackLog.d(
-            "BitChord",
-            if (running != null) {
-                "no addon answered for '${target.title}' within " +
-                    "${DirectSourceGate.LOOKUP_TIMEOUT_MS / 1000}s; starting it on YouTube and still looking"
-            } else {
-                "no addon served '${target.title}' directly; playing it from YouTube"
-            },
-            about = videoId,
-        )
-        val url = try {
-            StreamResolver.resolve(videoId)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            // YouTube cannot serve it, so a lookup still running is all that
-            // is left, and there is nothing playing for it to swap into.
-            return Resolved.Module(running?.await() ?: throw e)
+        NerdStats.onLosslessRaceStart(videoId)
+        val lookup = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
+            runCatching { DirectSourceGate.lookup(videoId, target) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
         }
+        val fallback = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
+            runCatching { StreamResolver.resolve(videoId) }
+        }
+
+        val quick: SourceStream? = select {
+            lookup.onAwait { it }
+            fallback.onAwait { resolved -> if (resolved.isSuccess) null else lookup.await() }
+        }
+
+        if (quick != null) {
+            fallback.cancel()
+            if (!quick.belowRequest) {
+                NerdStats.onLosslessRaceEnd(videoId)
+                return Resolved.Module(quick)
+            }
+            val settled = QualityUpgrade.settledForLess(
+                mediaId = videoId,
+                target = target,
+                playing = quick.format,
+                servedBy = quick.sourceConfigId,
+            )
+            if (!settled) NerdStats.onLosslessRaceEnd(videoId)
+            return Resolved.Module(quick)
+        }
+
+        val url = fallback.await().getOrThrow()
         DirectSourceGate.startedOnYouTube(videoId, target)
         return Resolved.YouTube(url)
     }
