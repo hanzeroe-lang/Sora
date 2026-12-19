@@ -131,9 +131,9 @@ fun GlassNavBar(
     val neutralColor = if (pureWhiteGlyphs || !isLight) Color.White else Color.Black
     val selectedColor = AccentRed
     val unselectedColor = if (isLight) Color(0xFF6C6C70) else Color(0xFF8E8E93)
-    // The docked mini player's glyphs follow the pure-white choice too; the
-    // navigation tabs themselves keep their theme colours.
-    val contentColor = neutralColor
+    // The docked mini player's glyphs must stay readable on the bar: black in
+    // light mode, white in dark mode. Navigation tabs keep their own colours.
+    val contentColor = if (isLight) Color.Black else Color.White
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
