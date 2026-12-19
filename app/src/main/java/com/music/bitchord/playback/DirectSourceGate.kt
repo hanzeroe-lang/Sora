@@ -123,8 +123,13 @@ object DirectSourceGate {
      * leaves a loader parked here.
      */
     suspend fun awaitOpen(mediaId: String) {
-        // Never block playback resolution; prefetch/open gating caused tracks to hang.
-        return
+        if (bypass.get() == true || !isActive() || open.value.admits(mediaId)) return
+        TrackLog.d(TAG, "holding $mediaId until it is within ${WINDOW_MS / 1000}s of playing", about = mediaId)
+        combine(open, AppSettings.directSourceStream, ListenTogether.state) { state, on, party ->
+            !on || party.inParty || state.admits(mediaId)
+        }
+            .first { it }
+        TrackLog.d(TAG, "released $mediaId", about = mediaId)
     }
 
     /** How much of the next track has to be on disk before it counts as ready to blend into. */
